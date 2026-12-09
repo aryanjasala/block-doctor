@@ -198,7 +198,7 @@
 	 */
 	function htmlBlock( blocks, html ) {
 		const type = blocks.getBlockType( 'core/html' );
-		const attribute = type && type.attributes && type.attributes.content;
+		const attribute = type && type.attributes.content;
 		if ( attribute && attribute.source ) {
 			return blocks.createBlock( 'core/html', { content: html } );
 		}

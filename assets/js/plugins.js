@@ -194,7 +194,7 @@
 
 				const fail = ( error ) => {
 					progress.remove();
-					const message = error && error.message ? error.message : __( 'Something went wrong.', 'block-doctor' );
+					const message = error && error.message ? error.message : __( 'The blocks could not be kept. Try again.', 'block-doctor' );
 					group.querySelector( '.axle-actions' ).before( node( 'p', { class: 'block-doctor-error', role: 'alert', text: message } ) );
 					group.querySelectorAll( 'button' ).forEach( ( button ) => ( button.disabled = false ) );
 					group.querySelector( '.block-doctor-keep' ).remove();

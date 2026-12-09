@@ -31,17 +31,17 @@ After a migration, a block plugin update or a plugin removal, posts open with "T
 
 ## Features
 
-- **Whole-site scan** in the browser with the block editor's own validation, 20 posts at a time, with pause, resume after a reload, and how long is left
-- **Finds** invalid blocks, unregistered block types, classic content, outdated markup, emptied posts, and references to deleted synced patterns, menus and media
-- **Every post type** that uses the block editor, plus synced patterns, templates and template parts saved in the database, and blocks other plugins register
-- **Bulk fixes** with a diff per post first: recover invalid blocks like Attempt Block Recovery, or keep them as Custom HTML per block type, convert classic content, save outdated blocks again
-- **Only broken blocks change**: every other byte of the post stays as it was
+- Whole-site scan in the browser with the block editor's own validation, 20 posts at a time, with pause, resume after a reload, and how long is left
+- Finds invalid blocks, unregistered block types, classic content, outdated markup, emptied posts, and references to deleted synced patterns, menus and media
+- Every post type that uses the block editor, plus synced patterns, templates and template parts saved in the database, and blocks other plugins register
+- Bulk fixes with a diff per post first: recover invalid blocks like Attempt Block Recovery, or keep them as Custom HTML per block type, convert classic content, save outdated blocks again
+- Only broken blocks change: every other byte of the post stays as it was
 - **Undo batch** restores every post from the revision saved before its fix, and skips posts edited since
 - **Block usage**: every block type on the site, who provides it (WordPress, a plugin, a theme or unknown), how many posts use it, how often and where in each post, with search, filters and a CSV download
-- **A warning before you switch a plugin off**: Deactivate and Delete on the Plugins screen show "Its 3 block types are used in 212 posts" with the most affected posts and a link to the full list, then Continue or Cancel. A notice and a Site Health test follow when blocks are left behind
-- **Keep what a plugin's dynamic blocks show**: before you switch the plugin off, each of its dynamic blocks is saved as the HTML it shows today, with a revision, an Undo batch, and **Put the blocks back** after. Blocks that depend on the visitor (forms, carts, security tokens, user-specific output) are refused and listed
-- **A Hidden view** in the report for blocks hidden with block visibility: hidden on every screen, or hidden with CSS on some screens while the text still ships in the HTML
-- **CSV download**, a **dashboard widget**, a **Site Health** check, **WP-CLI**, **abilities** for AI agents, and PHP and JavaScript hooks for every default and event
+- A warning before you switch a plugin off: Deactivate and Delete on the Plugins screen show "Its 3 block types are used in 212 posts" with the most affected posts and a link to the full list, then Continue or Cancel. A notice and a Site Health test follow when blocks are left behind
+- Keep what a plugin's dynamic blocks show: before you switch the plugin off, each of its dynamic blocks is saved as the HTML it shows today, with a revision, an Undo batch, and **Put the blocks back** after. Blocks that depend on the visitor (forms, carts, security tokens, user-specific output) are refused and listed
+- A Hidden view in the report for blocks hidden with block visibility: hidden on every screen, or hidden with CSS on some screens while the text still ships in the HTML
+- CSV download, a dashboard widget, a Site Health check, WP-CLI, abilities for AI agents, and PHP and JavaScript hooks for every default and event
 
 ## Install
 
