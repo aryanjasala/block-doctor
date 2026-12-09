@@ -138,7 +138,9 @@ final class Abilities implements Service {
 	}
 
 	/**
-	 * Registers the abilities.
+	 * Registers the abilities: read the scan summary, the issues and block usage,
+	 * run the server scan and the usage count, keep a plugin's dynamic blocks,
+	 * put them back and undo a batch.
 	 */
 	public function register_abilities(): void {
 		$state  = array(

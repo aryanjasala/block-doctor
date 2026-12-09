@@ -1,6 +1,6 @@
 # Reference
 
-## How a scan works
+## Scanning
 
 Whether a block's markup is valid is only known in the block editor's JavaScript: the editor runs the block's `save()` and compares the result with what is stored. So the main scan runs in the browser, on **Tools > Block Doctor**.
 
@@ -31,13 +31,13 @@ The scan's progress is saved after every batch. Pause it, close the tab or reloa
 
 Scanned: every post type with `show_in_rest` and editor support, plus `wp_block`, `wp_template` and `wp_template_part`, in the statuses publish, future, draft, pending and private. Attachments, menu items, global styles and fonts never are. Templates and template parts are scanned when they are saved in the database; the theme's own files are not.
 
-## How a fix works
+## Fixing
 
 1. **Preview.** The browser loads the selected posts and works out the repaired content, then shows a diff per post. Nothing is saved yet.
 2. **Repair.** Only the chosen kinds are touched, and only the blocks with issues change; every other byte of the post stays as it was.
    - `invalid`: rebuilt with `createBlock( name, attributes, innerBlocks )`, exactly like Attempt Block Recovery, then saved again. Or, per block type, turned into a Custom HTML block with the markup kept as it is (`block_doctor_fix_strategy`, and a choice in the preview).
    - `missing`: kept (default), or turned into a Custom HTML block with the original markup. A block with no saved HTML, such as every dynamic block (`<!-- wp:acme/latest /-->`), is never converted: the Custom HTML block would be empty and the block gone. It stays as it is, and the preview says why. The same goes for an invalid block repaired as Custom HTML.
-   - `classic`: converted with `wp.blocks.rawHandler()`, like Convert to blocks. Only when you tick it.
+   - `classic`: converted with `wp.blocks.rawHandler()`, like Convert to blocks, but only when you tick it.
    - `deprecated`: saved again with the block's current markup.
 3. **Save.** Each post is saved with `wp_update_post()` through `POST /block-doctor/v1/fix`. Before that, a revision with the exact current content is made if there is none, so the content before the fix is always in a revision. The save is refused when the post changed since the preview (the content hash differs), someone has it open in the editor, or the new content has more empty Custom HTML blocks than the old one. When every save of a run is refused, for example during a site freeze, the preview stays open with the error, and nothing is listed as a batch.
 4. **Batch.** A run of fixes is one batch with a number. **Undo batch** restores each post's revision from before the fix, newest first, and skips posts edited since, listing them. For post types without revisions, the content before the fix is kept with the batch instead.
@@ -55,9 +55,9 @@ The counts come from an index kept on the server. For each post and block type t
 - After that, saving a post updates its rows, and trashing or deleting one removes them. Revisions and autosaves are skipped.
 - A block used only inside a synced pattern counts for the pattern, not for each post that shows the pattern.
 
-### Who provides a block
+### Block providers
 
-Block Doctor traces a block type through facts, never a guess:
+Block Doctor traces a block type this way:
 
 - A block registered in PHP: through its editor script, view script and stylesheets (their URLs sit inside a plugin or theme folder), then through the file of its render callback.
 - A block registered only in JavaScript: through the script that registered it. The browser scan notes each script's URL as blocks register, so run **Scan site** once to learn it. A block registered in a callback that runs later has no script to name, and stays unknown.
@@ -87,7 +87,7 @@ Every block that was replaced is kept word for word in the post's `_block_doctor
 
 Kept blocks are frozen: they show what they showed then and no longer follow the plugin. Blocks inside a synced pattern are rendered in the pattern's own context. The step is not offered on the network Plugins screen, because content is per site.
 
-### Who sees what
+### Permissions
 
 The tab and its CSV only count and list post types the person may edit other people's posts in (the post type's own `edit_others_posts` capability), and each listed post also needs `edit_post`. An editor never sees titles, counts or edit links for a post type with capabilities of its own. The scan report, its CSV and the `list-issues` ability only list posts the person may edit, as the fixes always did. The server scan started from the screen or the `run-server-scan` ability checks and stores only posts the person may edit (a scan carried on by WP-Cron keeps the starter's rights), and the counts in the summary cover those posts too. WP-CLI has no user, so it checks every post.
 
@@ -206,9 +206,9 @@ Invalid markup can only be found and fixed in the browser, so the abilities cove
 | --- | --- |
 | `block-doctor/get-scan-summary` | Read-only. Issue and post counts per kind, posts with broken blocks, and the state of the last browser and server scans |
 | `block-doctor/list-issues` | Read-only. Posts with issues that the user may edit, with filters `kind`, `post_type`, `post_id`, `page`, `per_page` (up to 100). Each post has `status_label`, its issues (with `detail` and `excerpt`) and `stale` when it changed since the scan |
-| `block-doctor/run-server-scan` | Runs the server checks. With `post_id`, on that post now. Otherwise the first batch now and the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST` |
+| `block-doctor/run-server-scan` | Runs the server checks. With `post_id`, on that post now. Otherwise the first batch now and the rest with WP-Cron. `readonly` and `destructive` are both false, so the REST API runs it with `POST` |
 | `block-doctor/get-block-usage` | Read-only. Block types with their provider, posts, uses and last use, filtered by `filter` (core, plugin, theme, unregistered, unused), `search` or `provider`. With `block`, or `provider`, the posts that use it, with the position of the block in each. Only post types and posts the user may edit. `ready` is false while the index is still building |
-| `block-doctor/run-usage-index` | Builds the block usage index: the first batch now, the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST`. Changes no post |
+| `block-doctor/run-usage-index` | Builds the block usage index: the first batch now, the rest with WP-Cron. `readonly` and `destructive` are both false, so the REST API runs it with `POST`. Changes no post |
 | `block-doctor/undo-batch` | Destructive. Undoes `batch_id`, up to 100 posts per call; call again while `remaining` is above 0. The REST API runs it with `DELETE` |
 | `block-doctor/keep-blocks` | Destructive, with Undo. `plugin` (plugin file). While the plugin is on, saves each dynamic block as a Custom HTML block through the fixer (revision first, one batch), refuses blocks that depend on the visitor and lists them, and never touches posts the caller cannot edit. Call again while `status` is `running` |
 | `block-doctor/put-blocks-back` | Destructive. `plugin`. Replaces the Custom HTML blocks Block Doctor made with the exact original markup, a revision first. Call again while `remaining` is above 0 |

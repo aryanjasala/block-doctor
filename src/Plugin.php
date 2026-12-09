@@ -195,7 +195,7 @@ final class Plugin {
 	}
 
 	/**
-	 * The report.
+	 * Summary and rows for the screen, CSV, WP-CLI and abilities.
 	 *
 	 * @return Report
 	 */

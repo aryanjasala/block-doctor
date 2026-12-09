@@ -31,7 +31,7 @@ Pick posts, or a whole kind of issue, and preview the fixes. Every post shows a 
 
 * Invalid blocks are rebuilt from their settings, exactly like Attempt Block Recovery. Or turn one block type into Custom HTML blocks instead, with the markup kept as it is.
 * Unregistered blocks stay as they are, or become Custom HTML blocks. Dynamic blocks have no saved HTML, so they always stay as they are.
-* Classic content is converted to blocks, like Convert to blocks. Only when you ask.
+* Classic content is converted to blocks, like Convert to blocks, but only when you ask.
 * Outdated blocks are saved again with their current markup.
 
 Only the broken blocks change. Every other byte of the post stays as it was.
@@ -40,7 +40,7 @@ Each fix saves the post, so there is a revision from before and after. A run of 
 
 The scan can pause, and picks up where it stopped, even after a reload. It shows how many posts are left and about how long it takes.
 
-= Where is each block used? =
+= Block usage =
 
 The **Block usage** tab on the same screen lists every block type on the site: who provides it (WordPress, a plugin, a theme, or unknown), how many posts use it, how often and when it was last used. Search it, filter it to blocks from plugins, blocks nothing registers any more, or blocks that are registered and never used. Choose a block to see its posts, with where the block sits in each. Download the list as CSV.
 
@@ -79,7 +79,7 @@ Yes. The screen loads the editor scripts of every block registered in PHP, inclu
 
 = How does it know which plugin provides a block? =
 
-From facts. A block registered in PHP is traced through its scripts, its stylesheets and the file of its render callback. A block that only exists in JavaScript is traced through the script that registered it, which the browser scan notes: run Scan site once. When nothing can be traced, the block says Unknown. Block Doctor remembers what it found, so a block keeps its plugin after that plugin is off.
+A block registered in PHP is traced through its scripts, its stylesheets and the file of its render callback. A block that only exists in JavaScript is traced through the script that registered it, which the browser scan notes: run Scan site once. When nothing can be traced, the block says Unknown. Block Doctor remembers what it found, so a block keeps its plugin after that plugin is off.
 
 = Will it stop me from deactivating a plugin? =
 
