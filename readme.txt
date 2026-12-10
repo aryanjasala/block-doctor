@@ -4,7 +4,7 @@ Tags: blocks, block editor, gutenberg, migration, repair
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -104,6 +104,9 @@ No. It stores the issues of each post and a count of the block types it uses in 
 7. After keeping: what was saved as HTML, with Undo batch, and the blocks that were refused because they depend on the visitor.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: wrap long code values on small screens
 
 = 1.0.0 =
 * First release.
