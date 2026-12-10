@@ -3,7 +3,7 @@
  * Plugin Name:       Block Doctor
  * Plugin URI:        https://wordpress.org/plugins/block-doctor/
  * Description:       Scans the whole site for invalid, unregistered and broken blocks, and fixes them in bulk with a preview first. Every fix is saved as a revision, and a whole batch undoes in one click.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            Aryan Jasala
@@ -19,7 +19,7 @@ namespace AryanX\Axle\BlockDoctor;
 
 defined( 'ABSPATH' ) || exit;
 
-const VERSION     = '1.0.0';
+const VERSION     = '1.1.0';
 const PLUGIN_FILE = __FILE__;
 
 // PSR-4: AryanX\Axle\BlockDoctor\Foo\Bar lives in src/Foo/Bar.php.
