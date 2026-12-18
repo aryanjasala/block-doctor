@@ -10,10 +10,11 @@ namespace AryanX\Axle\BlockDoctor;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Keeps one post meta row per post and block type, `_block_doctor_use_<name>`,
- * holding how many times the post uses the block. The meta key is indexed, so
- * counting a block type or listing the posts that use it is one indexed query,
- * and there is no growing option to keep in step.
+ * Keeps one post meta row per post, `_block_doctor_usage`, holding a compact
+ * JSON map of block name => how many times the post uses it. A site with
+ * 100,000 posts holds 100,000 rows, not one per post and block type. Totals
+ * are counted by reading those rows in keyset batches, and kept for an hour
+ * or until the index changes.
  *
  * The index covers the same content the scans cover: the post types and
  * statuses from Config, so synced patterns, templates and template parts too.
@@ -22,7 +23,19 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Usage implements Service {
 
+	/**
+	 * The meta key holding a post's block => uses map.
+	 */
+	public const META = '_block_doctor_usage';
+
+	/**
+	 * Prefix of the one-row-per-block-type keys older versions wrote. They are removed as posts are indexed.
+	 */
 	public const PREFIX = '_block_doctor_use_';
+
+	public const FORMAT = 'block_doctor_usage_format';
+
+	public const TOTALS = 'block_doctor_usage_totals';
 
 	public const STATE = 'block_doctor_usage_scan';
 
@@ -72,6 +85,7 @@ final class Usage implements Service {
 		add_action( 'deleted_post', array( $this, 'forget' ) );
 		add_action( 'trashed_post', array( $this, 'forget' ) );
 		add_action( self::CRON, array( $this, 'run_cron' ) );
+		add_action( 'admin_init', array( $this, 'migrate' ) );
 		// Only the screens that need the numbers: one option read there, none on every admin page.
 		foreach ( array( 'load-index.php', 'load-plugins.php', 'load-themes.php', 'load-tools_page_block-doctor' ) as $hook ) {
 			add_action( $hook, array( $this, 'maybe_schedule' ) );
@@ -79,23 +93,19 @@ final class Usage implements Service {
 	}
 
 	/**
-	 * The meta key for a block type.
-	 *
-	 * @param string $name Block name.
-	 * @return string
+	 * Marks an index built by an older version as not built, so it is rebuilt in the new format.
+	 * Each post's old rows are removed when the post is indexed again.
 	 */
-	public static function meta_key( string $name ): string {
-		return self::PREFIX . Issues::block_name( $name );
-	}
-
-	/**
-	 * The block name inside a meta key, or '' when it is not one of ours.
-	 *
-	 * @param string $key Meta key.
-	 * @return string
-	 */
-	public static function name_from_key( string $key ): string {
-		return 0 === strpos( $key, self::PREFIX ) ? substr( $key, strlen( self::PREFIX ) ) : '';
+	public function migrate(): void {
+		if ( 2 === (int) get_option( self::FORMAT, 0 ) ) {
+			return;
+		}
+		if ( $this->state()['finished'] > 0 ) {
+			wp_clear_scheduled_hook( self::CRON );
+			update_option( self::STATE, array( 'status' => 'idle' ), false );
+		}
+		update_option( self::FORMAT, 2, false );
+		$this->touch();
 	}
 
 	/**
@@ -242,8 +252,9 @@ final class Usage implements Service {
 	 */
 	public function forget( $post_id ): void {
 		$post_id = (int) $post_id;
-		if ( $this->stored( $post_id ) ) {
-			foreach ( array_keys( $this->stored( $post_id ) ) as $key ) {
+		$keys    = $this->stored_keys( $post_id );
+		if ( $keys ) {
+			foreach ( $keys as $key ) {
 				delete_post_meta( $post_id, $key );
 			}
 			$this->touch();
@@ -288,25 +299,26 @@ final class Usage implements Service {
 	 */
 	public function index_post( \WP_Post $post ): array {
 		$id      = (int) $post->ID;
-		$stored  = $this->stored( $id );
+		$keys    = $this->stored_keys( $id );
 		$scanned = $this->posts->is_scanned( $post );
-		if ( ! $scanned && ! $stored ) {
+		if ( ! $scanned && ! $keys ) {
 			return array();
 		}
 		$counts = $scanned ? self::count_blocks( (string) $post->post_content ) : array();
-		$keep   = array();
 
-		foreach ( $counts as $name => $uses ) {
-			$key          = self::meta_key( $name );
-			$keep[ $key ] = true;
-			if ( ( $stored[ $key ] ?? null ) !== $uses ) {
-				update_post_meta( $id, $key, $uses );
-			}
-		}
-		foreach ( array_keys( $stored ) as $key ) {
-			if ( ! isset( $keep[ $key ] ) ) {
+		// Rows older versions wrote, one per block type, go as the post is indexed again.
+		foreach ( $keys as $key ) {
+			if ( self::META !== $key ) {
 				delete_post_meta( $id, $key );
 			}
+		}
+		if ( $counts ) {
+			$value = (string) wp_json_encode( $counts, JSON_UNESCAPED_SLASHES );
+			if ( get_post_meta( $id, self::META, true ) !== $value ) {
+				update_post_meta( $id, self::META, $value );
+			}
+		} elseif ( in_array( self::META, $keys, true ) ) {
+			delete_post_meta( $id, self::META );
 		}
 
 		/**
@@ -331,7 +343,7 @@ final class Usage implements Service {
 		wp_clear_scheduled_hook( self::CRON );
 		delete_option( self::STATE );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One delete of our own meta keys, by their indexed prefix.
-		$removed = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE %s", $wpdb->esc_like( self::PREFIX ) . '%' ) );
+		$removed = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key = %s OR meta_key LIKE %s", self::META, $wpdb->esc_like( self::PREFIX ) . '%' ) );
 		$this->touch();
 
 		return (int) $removed;
@@ -448,60 +460,100 @@ final class Usage implements Service {
 	 * @return array{items: array<int, array{id: int, uses: int}>, total: int}
 	 */
 	public function posts_using( array $blocks, ?array $types = null, int $page = 1, int $per_page = 20 ): array {
-		global $wpdb;
-
-		$keys  = array_values( array_unique( array_map( array( self::class, 'meta_key' ), $blocks ) ) );
+		$names = array_values( array_unique( array_filter( array_map( array( Issues::class, 'block_name' ), $blocks ) ) ) );
 		$types = $this->scoped( $types );
-		if ( ! $keys || ! $types ) {
+		if ( ! $names || ! $types ) {
 			return array(
 				'items' => array(),
 				'total' => 0,
 			);
 		}
 
-		$cache_key = 'posts:' . md5( wp_json_encode( array( $keys, $types, $page, $per_page, $this->config->post_statuses() ) ) ) . ':' . $this->generation();
-		$cached    = wp_cache_get( $cache_key, self::CACHE );
-		if ( is_array( $cached ) ) {
-			return $cached;
+		$statuses  = $this->config->post_statuses();
+		$cache_key = 'posts:' . md5( wp_json_encode( array( $names, $types, $statuses ) ) ) . ':' . $this->generation();
+		$all       = wp_cache_get( $cache_key, self::CACHE );
+		if ( ! is_array( $all ) ) {
+			$all = array();
+			$this->read(
+				$types,
+				$names,
+				static function ( int $id, array $map ) use ( $names, &$all ): void {
+					$uses = 0;
+					foreach ( $names as $name ) {
+						$uses += (int) ( $map[ $name ] ?? 0 );
+					}
+					if ( $uses > 0 ) {
+						$all[ $id ] = $uses;
+					}
+				}
+			);
+			// Most uses first, then the lowest ID.
+			uksort(
+				$all,
+				static function ( int $a, int $b ) use ( $all ): int {
+					return array( $all[ $b ], $a ) <=> array( $all[ $a ], $b );
+				}
+			);
+			wp_cache_set( $cache_key, $all, self::CACHE, HOUR_IN_SECONDS );
 		}
 
-		$statuses = $this->config->post_statuses();
-		$where    = sprintf(
-			'm.meta_key IN (%1$s) AND p.post_type IN (%2$s) AND p.post_status IN (%3$s)',
-			implode( ',', array_fill( 0, count( $keys ), '%s' ) ),
-			implode( ',', array_fill( 0, count( $types ), '%s' ) ),
-			implode( ',', array_fill( 0, count( $statuses ), '%s' ) )
-		);
-		$params   = array_merge( $keys, $types, $statuses );
-
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The IN lists are built from placeholders only, and the result is cached below.
-		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT m.post_id) FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE {$where}", $params ) );
-
-		$select = "SELECT m.post_id AS id, SUM(CAST(m.meta_value AS UNSIGNED)) AS uses FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE {$where} GROUP BY m.post_id ORDER BY uses DESC, m.post_id ASC";
-		if ( $per_page > 0 ) {
-			$params[] = $per_page;
-			$params[] = ( max( 1, $page ) - 1 ) * $per_page;
-			$rows     = (array) $wpdb->get_results( $wpdb->prepare( "{$select} LIMIT %d OFFSET %d", $params ), ARRAY_A );
-		} else {
-			$rows = (array) $wpdb->get_results( $wpdb->prepare( $select, $params ), ARRAY_A );
-		}
-		// phpcs:enable
-
+		$slice = $per_page > 0 ? array_slice( $all, ( max( 1, $page ) - 1 ) * $per_page, $per_page, true ) : $all;
 		$items = array();
-		foreach ( $rows as $row ) {
+		foreach ( $slice as $id => $uses ) {
 			$items[] = array(
-				'id'   => (int) $row['id'],
-				'uses' => (int) $row['uses'],
+				'id'   => (int) $id,
+				'uses' => (int) $uses,
 			);
 		}
 
-		$result = array(
+		return array(
 			'items' => $items,
-			'total' => $total,
+			'total' => count( $all ),
 		);
-		wp_cache_set( $cache_key, $result, self::CACHE, HOUR_IN_SECONDS );
+	}
 
-		return $result;
+	/**
+	 * IDs of posts that use any of some blocks, lowest first, after a cursor. Keeper walks them in batches.
+	 *
+	 * @param string[] $blocks Block names.
+	 * @param int      $after  Cursor: posts with a higher ID.
+	 * @param int      $limit  Most posts, 0 for all.
+	 * @return int[]
+	 */
+	public function post_ids_using( array $blocks, int $after, int $limit ): array {
+		global $wpdb;
+
+		$names = array_values( array_unique( array_filter( array_map( array( Issues::class, 'block_name' ), $blocks ) ) ) );
+		if ( ! $names ) {
+			return array();
+		}
+		$likes = implode( ' OR ', array_fill( 0, count( $names ), 'meta_value LIKE %s' ) );
+		$size  = $this->config->usage_read_size();
+		$ids   = array();
+		$last  = $after;
+		$read  = 0;
+
+		do {
+			$params = array_merge( array( self::META, $last ), array_map( fn( string $name ): string => '%' . $wpdb->esc_like( '"' . $name . '":' ) . '%', $names ), array( $size ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The OR list is made of placeholders only; the cursor changes with every call.
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d AND ({$likes}) ORDER BY post_id ASC LIMIT %d", $params ), ARRAY_A );
+			foreach ( $rows as $row ) {
+				$last = (int) $row['post_id'];
+				$map  = self::decode( (string) $row['meta_value'] );
+				foreach ( $names as $name ) {
+					if ( ! empty( $map[ $name ] ) ) {
+						$ids[] = $last;
+						break;
+					}
+				}
+				if ( $limit > 0 && count( $ids ) >= $limit ) {
+					return $ids;
+				}
+			}
+			$read = count( $rows );
+		} while ( $read >= $size );
+
+		return $ids;
 	}
 
 	/**
@@ -534,50 +586,119 @@ final class Usage implements Service {
 	 * @return array<string, array{posts: int, uses: int, last: int}>
 	 */
 	private function counts( ?array $types ): array {
-		global $wpdb;
-
 		$types    = $this->scoped( $types );
 		$statuses = $this->config->post_statuses();
 		if ( ! $types || ! $statuses ) {
 			return array();
 		}
 
-		$cache_key = 'blocks:' . md5( wp_json_encode( array( $types, $statuses ) ) ) . ':' . $this->generation();
-		$cached    = wp_cache_get( $cache_key, self::CACHE );
-		if ( is_array( $cached ) ) {
-			return $cached;
+		$hash = md5( wp_json_encode( array( $types, $statuses ) ) );
+		$memo = 'blocks:' . $hash . ':' . $this->generation();
+		$seen = wp_cache_get( $memo, self::CACHE );
+		if ( is_array( $seen ) ) {
+			return $seen;
 		}
 
-		$params = array_merge( array( $wpdb->esc_like( self::PREFIX ) . '%' ), $types, $statuses );
-		$in_t   = implode( ',', array_fill( 0, count( $types ), '%s' ) );
-		$in_s   = implode( ',', array_fill( 0, count( $statuses ), '%s' ) );
+		// Totals kept in the database, so a site without a persistent object cache does not count again on every request.
+		$kept = get_option( self::TOTALS, array() );
+		if ( is_array( $kept ) && isset( $kept[ $hash ]['at'], $kept[ $hash ]['counts'] ) && (int) $kept[ $hash ]['at'] + $this->config->usage_cache_time() > time() ) {
+			wp_cache_set( $memo, $kept[ $hash ]['counts'], self::CACHE, HOUR_IN_SECONDS );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The IN lists are built from placeholders only, and the result is cached below.
-		$rows = (array) $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT m.meta_key AS meta_key, COUNT(DISTINCT m.post_id) AS posts, SUM(CAST(m.meta_value AS UNSIGNED)) AS uses, MAX(p.post_modified_gmt) AS last FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key LIKE %s AND p.post_type IN ({$in_t}) AND p.post_status IN ({$in_s}) GROUP BY m.meta_key",
-				$params
-			),
-			ARRAY_A
-		);
-		// phpcs:enable
+			return (array) $kept[ $hash ]['counts'];
+		}
 
 		$counts = array();
-		foreach ( $rows as $row ) {
-			$name = self::name_from_key( (string) $row['meta_key'] );
-			if ( '' === $name ) {
-				continue;
+		$this->read(
+			$types,
+			array(),
+			static function ( int $id, array $map, int $modified ) use ( &$counts ): void {
+				foreach ( $map as $name => $uses ) {
+					$name = (string) $name;
+					if ( ! isset( $counts[ $name ] ) ) {
+						$counts[ $name ] = array(
+							'posts' => 0,
+							'uses'  => 0,
+							'last'  => 0,
+						);
+					}
+					++$counts[ $name ]['posts'];
+					$counts[ $name ]['uses'] += (int) $uses;
+					$counts[ $name ]['last']  = max( $counts[ $name ]['last'], $modified );
+				}
 			}
-			$counts[ $name ] = array(
-				'posts' => (int) $row['posts'],
-				'uses'  => (int) $row['uses'],
-				'last'  => (int) strtotime( (string) $row['last'] . ' UTC' ),
-			);
-		}
+		);
 
-		wp_cache_set( $cache_key, $counts, self::CACHE, HOUR_IN_SECONDS );
+		$kept          = is_array( $kept ) ? array_slice( $kept, -4, null, true ) : array();
+		$kept[ $hash ] = array(
+			'at'     => time(),
+			'counts' => $counts,
+		);
+		update_option( self::TOTALS, $kept, false );
+		wp_cache_set( $memo, $counts, self::CACHE, HOUR_IN_SECONDS );
 
 		return $counts;
+	}
+
+	/**
+	 * Reads the usage rows of posts of some types and statuses, a keyset batch at a time, so memory stays flat on a big site.
+	 *
+	 * @param string[] $types    Post types.
+	 * @param string[] $names    Only rows that mention one of these block names; none for every row.
+	 * @param callable $callback Called with the post ID, its block => uses map and its last change as a timestamp.
+	 */
+	private function read( array $types, array $names, callable $callback ): void {
+		global $wpdb;
+
+		$statuses = $this->config->post_statuses();
+		if ( ! $types || ! $statuses ) {
+			return;
+		}
+		$size        = $this->config->usage_read_size();
+		$in_t        = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+		$in_s        = implode( ',', array_fill( 0, count( $statuses ), '%s' ) );
+		$like        = $names ? ' AND (' . implode( ' OR ', array_fill( 0, count( $names ), 'm.meta_value LIKE %s' ) ) . ')' : '';
+		$like_params = array_map( fn( string $name ): string => '%' . $wpdb->esc_like( '"' . $name . '":' ) . '%', $names );
+		$last        = 0;
+
+		do {
+			$params = array_merge( array( self::META, $last ), $types, $statuses, $like_params, array( $size ) );
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The IN and OR lists are made of placeholders only; the cursor changes with every call and the totals are cached by the caller.
+			$rows = (array) $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT m.post_id AS post_id, m.meta_value AS meta_value, p.post_modified_gmt AS modified FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = %s AND m.post_id > %d AND p.post_type IN ({$in_t}) AND p.post_status IN ({$in_s}){$like} ORDER BY m.post_id ASC LIMIT %d",
+					$params
+				),
+				ARRAY_A
+			);
+			// phpcs:enable
+			foreach ( $rows as $row ) {
+				$last = (int) $row['post_id'];
+				$map  = self::decode( (string) $row['meta_value'] );
+				if ( $map ) {
+					$callback( $last, $map, (int) strtotime( (string) $row['modified'] . ' UTC' ) );
+				}
+			}
+			$read = count( $rows );
+		} while ( $read >= $size );
+	}
+
+	/**
+	 * Reads a stored block => uses map.
+	 *
+	 * @param string $value Stored JSON.
+	 * @return array<string, int>
+	 */
+	private static function decode( string $value ): array {
+		$map = json_decode( $value, true );
+		if ( ! is_array( $map ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $map as $name => $uses ) {
+			$out[ (string) $name ] = (int) $uses;
+		}
+
+		return $out;
 	}
 
 	/**
@@ -593,20 +714,20 @@ final class Usage implements Service {
 	}
 
 	/**
-	 * The usage meta a post has now: meta key => uses.
+	 * The usage meta keys a post has now: the map, and any per-block rows an older version wrote.
 	 *
 	 * @param int $post_id Post.
-	 * @return array<string, int>
+	 * @return string[]
 	 */
-	private function stored( int $post_id ): array {
-		$stored = array();
-		foreach ( (array) get_post_meta( $post_id ) as $key => $values ) {
-			if ( 0 === strpos( (string) $key, self::PREFIX ) ) {
-				$stored[ (string) $key ] = (int) ( is_array( $values ) ? reset( $values ) : $values );
+	private function stored_keys( int $post_id ): array {
+		$keys = array();
+		foreach ( array_keys( (array) get_post_meta( $post_id ) ) as $key ) {
+			if ( self::META === $key || 0 === strpos( (string) $key, self::PREFIX ) ) {
+				$keys[] = (string) $key;
 			}
 		}
 
-		return $stored;
+		return $keys;
 	}
 
 	/**
@@ -629,5 +750,6 @@ final class Usage implements Service {
 	 */
 	private function touch(): void {
 		wp_cache_set( 'generation', (string) microtime( true ), self::CACHE );
+		delete_option( self::TOTALS );
 	}
 }
