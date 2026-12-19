@@ -29,7 +29,7 @@ function block_doctor_uninstall_site(): void {
 
 	wp_clear_scheduled_hook( 'block_doctor_server_scan' );
 	wp_clear_scheduled_hook( 'block_doctor_usage_index' );
-	wp_clear_scheduled_hook( 'block_doctor_update_check' );
+	wp_clear_scheduled_hook( 'block_doctor_daily_update_check' );
 }
 
 // A per-user preference, so it is removed once for the whole network.

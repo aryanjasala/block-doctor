@@ -35,7 +35,7 @@ final class Updates implements Service {
 	/**
 	 * Cron hook that runs the check.
 	 */
-	public const CRON = 'block_doctor_update_check';
+	public const CRON = 'block_doctor_daily_update_check';
 
 	public const DISMISS = 'block_doctor_dismiss_updated';
 
