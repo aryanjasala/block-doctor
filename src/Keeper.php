@@ -149,7 +149,7 @@ final class Keeper implements Service {
 		return array(
 			'blocks'   => count( $names ),
 			'posts'    => count( $posts ),
-			'can_keep' => $names && $posts && $this->plugin_is_active( $key ),
+			'can_keep' => $names && $posts && $this->config->can_keep() && $this->plugin_is_active( $key ),
 		);
 	}
 
@@ -350,6 +350,9 @@ final class Keeper implements Service {
 	 * @return array|\WP_Error The run: `status`, `posts_total`, `done`, `kept` (blocks), `kept_posts`, `refused`, `skipped`, `batch`.
 	 */
 	public function step( string $key, bool $restart = false ) {
+		if ( ! $this->config->can_keep() ) {
+			return new \WP_Error( 'block_doctor_keep_forbidden', __( 'Sorry, you are not allowed to keep or put back the blocks of a plugin.', 'block-doctor' ), array( 'status' => rest_authorization_required_code() ) );
+		}
 		if ( 0 !== strpos( $key, 'plugin:' ) ) {
 			return new \WP_Error( 'block_doctor_keep_key', __( 'Blocks can only be kept for a plugin.', 'block-doctor' ), array( 'status' => 400 ) );
 		}
@@ -408,6 +411,9 @@ final class Keeper implements Service {
 	 * @return array{restored: int, skipped: array<int, string>, remaining: int}|\WP_Error
 	 */
 	public function put_back( string $key, int $limit = 0 ) {
+		if ( ! $this->config->can_keep() ) {
+			return new \WP_Error( 'block_doctor_keep_forbidden', __( 'Sorry, you are not allowed to keep or put back the blocks of a plugin.', 'block-doctor' ), array( 'status' => rest_authorization_required_code() ) );
+		}
 		$runs = $this->runs();
 		$run  = $runs[ $key ] ?? null;
 		if ( ! $run || empty( $run['batches'] ) ) {
@@ -951,7 +957,8 @@ final class Keeper implements Service {
 			);
 		}
 
-		foreach ( $this->waiting() as $key => $run ) {
+		// Only people who may put blocks back are offered the button.
+		foreach ( $this->config->can_keep() ? $this->waiting() : array() as $key => $run ) {
 			$url  = wp_nonce_url(
 				add_query_arg(
 					array(
@@ -991,8 +998,8 @@ final class Keeper implements Service {
 	 * The notice's button: puts the blocks back and returns to the screen.
 	 */
 	public function handle_put_back(): void {
-		if ( ! $this->config->can_use() ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to use Block Doctor.', 'block-doctor' ), 403 );
+		if ( ! $this->config->can_keep() ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to put blocks back.', 'block-doctor' ), 403 );
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below, once the key is known.
 		$key = isset( $_GET['provider'] ) ? sanitize_text_field( wp_unslash( $_GET['provider'] ) ) : '';
