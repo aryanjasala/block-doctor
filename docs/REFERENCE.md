@@ -1,6 +1,6 @@
 # Reference
 
-## Scanning
+## How a scan works
 
 Whether a block's markup is valid is only known in the block editor's JavaScript: the editor runs the block's `save()` and compares the result with what is stored. So the main scan runs in the browser, on **Tools > Block Doctor**.
 
@@ -31,13 +31,13 @@ The scan's progress is saved after every batch. Pause it, close the tab or reloa
 
 Scanned: every post type with `show_in_rest` and editor support, plus `wp_block`, `wp_template` and `wp_template_part`, in the statuses publish, future, draft, pending and private. Attachments, menu items, global styles and fonts never are. Templates and template parts are scanned when they are saved in the database; the theme's own files are not.
 
-## Fixing
+## How a fix works
 
 1. **Preview.** The browser loads the selected posts and works out the repaired content, then shows a diff per post. Nothing is saved yet.
 2. **Repair.** Only the chosen kinds are touched, and only the blocks with issues change; every other byte of the post stays as it was.
    - `invalid`: rebuilt with `createBlock( name, attributes, innerBlocks )`, exactly like Attempt Block Recovery, then saved again. Or, per block type, turned into a Custom HTML block with the markup kept as it is (`block_doctor_fix_strategy`, and a choice in the preview).
    - `missing`: kept (default), or turned into a Custom HTML block with the original markup. A block with no saved HTML, such as every dynamic block (`<!-- wp:acme/latest /-->`), is never converted: the Custom HTML block would be empty and the block gone. It stays as it is, and the preview says why. The same goes for an invalid block repaired as Custom HTML.
-   - `classic`: converted with `wp.blocks.rawHandler()`, like Convert to blocks, but only when you tick it.
+   - `classic`: converted with `wp.blocks.rawHandler()`, like Convert to blocks. Only when you tick it.
    - `deprecated`: saved again with the block's current markup.
 3. **Save.** Each post is saved with `wp_update_post()` through `POST /block-doctor/v1/fix`. Before that, a revision with the exact current content is made if there is none, so the content before the fix is always in a revision. The save is refused when the post changed since the preview (the content hash differs), someone has it open in the editor, or the new content has more empty Custom HTML blocks than the old one. When every save of a run is refused, for example during a site freeze, the preview stays open with the error, and nothing is listed as a batch.
 4. **Batch.** A run of fixes is one batch with a number. **Undo batch** restores each post's revision from before the fix, newest first, and skips posts edited since, listing them. For post types without revisions, the content before the fix is kept with the batch instead.
@@ -48,16 +48,16 @@ The **Block usage** tab on Tools > Block Doctor lists every block type the site 
 
 ### The index
 
-The counts come from an index kept on the server. For each post and block type there is one post meta row, `_block_doctor_use_<block name>`, holding how many times the post uses the block (blocks inside other blocks count too). The meta key is indexed, so counting a block type or listing its posts is one indexed query.
+The counts come from an index kept on the server. Each post has one post meta row, `_block_doctor_usage`, holding a small JSON map of block name to how many times the post uses it (blocks inside other blocks count too). A site with 100,000 posts holds 100,000 rows, however many block types it uses. Totals are counted by reading those rows in batches of 2,000 (`block_doctor_usage_read_size`) and are kept for an hour (`block_doctor_usage_cache_time`), or until a post is saved or deleted. Sites that ran an older version rebuild the index once, and the old one-row-per-block-type rows are removed as each post is indexed again.
 
 - It covers what the scans cover: the post types and statuses from `block_doctor_post_types` and `block_doctor_post_statuses`, so synced patterns, templates and template parts saved in the database too.
 - It builds itself in the background with WP-Cron the first time someone who may use Block Doctor opens the Dashboard, Plugins, Themes or Block Doctor screen (`block_doctor_usage_auto_index`), in batches in ID order. **Count now** on the tab, `wp block-doctor usage --reindex` and the `run-usage-index` ability build it too. A build can stop and carry on from its last post ID.
 - After that, saving a post updates its rows, and trashing or deleting one removes them. Revisions and autosaves are skipped.
 - A block used only inside a synced pattern counts for the pattern, not for each post that shows the pattern.
 
-### Block providers
+### Who provides a block
 
-Block Doctor traces a block type this way:
+Block Doctor traces a block type through facts, never a guess:
 
 - A block registered in PHP: through its editor script, view script and stylesheets (their URLs sit inside a plugin or theme folder), then through the file of its render callback.
 - A block registered only in JavaScript: through the script that registered it. The browser scan notes each script's URL as blocks register, so run **Scan site** once to learn it. A block registered in a callback that runs later has no script to name, and stays unknown.
@@ -87,7 +87,7 @@ Every block that was replaced is kept word for word in the post's `_block_doctor
 
 Kept blocks are frozen: they show what they showed then and no longer follow the plugin. Blocks inside a synced pattern are rendered in the pattern's own context. The step is not offered on the network Plugins screen, because content is per site.
 
-### Permissions
+### Who sees what
 
 The tab and its CSV only count and list post types the person may edit other people's posts in (the post type's own `edit_others_posts` capability), and each listed post also needs `edit_post`. An editor never sees titles, counts or edit links for a post type with capabilities of its own. The scan report, its CSV and the `list-issues` ability only list posts the person may edit, as the fixes always did. The server scan started from the screen or the `run-server-scan` ability checks and stores only posts the person may edit (a scan carried on by WP-Cron keeps the starter's rights), and the counts in the summary cover those posts too. WP-CLI has no user, so it checks every post.
 
@@ -106,15 +106,21 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_cron_time_limit` | filter | `( int $seconds )`. How long one WP-Cron run of the background server scan keeps going. Default 20, from 5 to 120 |
 | `block_doctor_date_format` | filter | `( string $format )`. PHP date format for dates on the screen and in messages. Default the site's date format and time format from Settings > General, in the site's time zone. Anything but a non-empty string falls back to the default |
 | `block_doctor_usage_auto_index` | filter | `( bool $auto )`. Whether the block usage index builds itself with WP-Cron the first time it is needed. Default true |
+| `block_doctor_usage_read_size` | filter | `( int $size )`. Usage index rows read per query while block usage is totalled. Default 2000, from 100 to 10000 |
+| `block_doctor_usage_cache_time` | filter | `( int $seconds )`. How long block usage totals are kept before they are counted again. Any change to the index drops them sooner. Default one hour, from 60 seconds to one day |
 | `block_doctor_usage_per_page` | filter | `( int $per_page )`. Block types or posts per page on the Block usage tab. Default 20, from 1 to 100 |
 | `block_doctor_usage_positions` | filter | `( int $limit )`. Positions of one block type listed for each post. Default 10, from 1 to 100 |
 | `block_doctor_block_provider` | filter | `( array $provider, string $name )`. The plugin or theme a block type is attributed to: `type` (core, plugin, mu-plugin, theme or unknown), `slug`, `name` and `basename` (plugin file, empty for themes) |
+| `block_doctor_update_check` | filter | `( bool $enabled )`. Whether an update of a plugin or theme that provides blocks starts a check of the posts that use them. Default `true` |
+| `block_doctor_update_check_limit` | filter | `( int $limit )`. Most posts checked for each updated plugin or theme, most used first. Default 500, from 1 to 5000 |
+| `block_doctor_update_notice` | filter | `( string $text, array $entry, string $key )`. The sentence in the notice after an update left posts with a broken block |
 | `block_doctor_deactivation_top_posts` | filter | `( int $limit )`. Most affected posts named in the warning before Deactivate or Delete. Default 5, from 1 to 20 |
 | `block_doctor_deactivation_message` | filter | `( string $message, array $warning )`. The sentence in the warning, default "Its 3 block types are used in 212 posts." |
 | `block_doctor_deactivation_warning` | filter | `( array $warning, string $key )`. The whole warning for one plugin or theme (`key` such as `plugin:acme/acme.php`): `name`, `blocks`, `block_count`, `posts`, `top`, `url`, `message`. Return an empty array to show none |
 | `block_doctor_orphans_notice` | filter | `( string $text, array $group, string $key )`. The sentence in the notice after a plugin or theme with blocks in use was switched off |
 | `block_doctor_cli_deactivation_warning` | filter | `( bool $warn )`. Whether `wp plugin deactivate` prints a warning line when the plugin's blocks are in use. Default true. It never blocks |
 | `block_doctor_clear_capability` | filter | `( string $capability )`. Who may clear every stored result (Clear results, `DELETE /results`). Default `manage_options` |
+| `block_doctor_keep_capability` | filter | `( string $capability )`. Who may keep a plugin's dynamic blocks as HTML and put them back (`POST /keep`, `POST /keep/put-back`, the Put the blocks back button). Every post also needs `edit_post`. Default `activate_plugins` |
 | `block_doctor_keep_denylist` | filter | `( string[] $parts )`. Lower case parts of a block name (split at `/`, `-` and `_`) that always refuse a block when keeping what it shows, such as `form` or `cart` |
 | `block_doctor_keep_refuse` | filter | `( string $reason, string $name, string $html, WP_Post $post )`. Why a dynamic block may not be kept as HTML, '' when it passed. Return a reason to refuse it, or '' to allow it |
 | `block_doctor_kept_notice` | filter | `( string $text, array $run, string $key )`. The sentence in the notice that offers Put the blocks back |
@@ -131,6 +137,7 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_usage_index_finished` | action | `( array $state )`. The index covered every post |
 | `block_doctor_post_indexed` | action | `( int $post_id, array $counts )`. A post's block usage was written. `$counts` is block name => uses, empty when the post is not scanned or has no blocks |
 | `block_doctor_blocks_orphaned` | action | `( string $source, string $key, array $warning )`. A plugin or theme was switched off while posts use its blocks. `$source` is `plugin` or `theme` |
+| `block_doctor_update_checked` | action | `( string $key, array $entry )`. The posts that use an updated plugin's or theme's blocks were checked. `$entry` has `name`, `from`, `to`, `blocks`, `total`, `checked` and `broken` (IDs of posts with a block that broke) |
 
 ```php
 // Only administrators may scan and fix.
@@ -206,9 +213,9 @@ Invalid markup can only be found and fixed in the browser, so the abilities cove
 | --- | --- |
 | `block-doctor/get-scan-summary` | Read-only. Issue and post counts per kind, posts with broken blocks, and the state of the last browser and server scans |
 | `block-doctor/list-issues` | Read-only. Posts with issues that the user may edit, with filters `kind`, `post_type`, `post_id`, `page`, `per_page` (up to 100). Each post has `status_label`, its issues (with `detail` and `excerpt`) and `stale` when it changed since the scan |
-| `block-doctor/run-server-scan` | Runs the server checks. With `post_id`, on that post now. Otherwise the first batch now and the rest with WP-Cron. `readonly` and `destructive` are both false, so the REST API runs it with `POST` |
+| `block-doctor/run-server-scan` | Runs the server checks. With `post_id`, on that post now. Otherwise the first batch now and the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST` |
 | `block-doctor/get-block-usage` | Read-only. Block types with their provider, posts, uses and last use, filtered by `filter` (core, plugin, theme, unregistered, unused), `search` or `provider`. With `block`, or `provider`, the posts that use it, with the position of the block in each. Only post types and posts the user may edit. `ready` is false while the index is still building |
-| `block-doctor/run-usage-index` | Builds the block usage index: the first batch now, the rest with WP-Cron. `readonly` and `destructive` are both false, so the REST API runs it with `POST`. Changes no post |
+| `block-doctor/run-usage-index` | Builds the block usage index: the first batch now, the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST`. Changes no post |
 | `block-doctor/undo-batch` | Destructive. Undoes `batch_id`, up to 100 posts per call; call again while `remaining` is above 0. The REST API runs it with `DELETE` |
 | `block-doctor/keep-blocks` | Destructive, with Undo. `plugin` (plugin file). While the plugin is on, saves each dynamic block as a Custom HTML block through the fixer (revision first, one batch), refuses blocks that depend on the visitor and lists them, and never touches posts the caller cannot edit. Call again while `status` is `running` |
 | `block-doctor/put-blocks-back` | Destructive. `plugin`. Replaces the Custom HTML blocks Block Doctor made with the exact original markup, a revision first. Call again while `remaining` is above 0 |
@@ -223,10 +230,11 @@ wp block-doctor batches [--format=...]
 wp block-doctor undo-batch <id>
 wp block-doctor keep <plugin> [--dry-run]
 wp block-doctor put-back <plugin>
+wp block-doctor updates [--check] [--format=...]
 wp block-doctor clear [--yes]
 ```
 
-`keep` saves what the dynamic blocks of an active plugin show as Custom HTML, a revision first and one batch, and lists the blocks it refused; `--dry-run` only counts. `put-back` restores the original markup. Both need `--user` so each post is checked against what that user may edit. `scan` runs the server-side checks on every post and lists what they found. It cannot see invalid markup: that needs the browser scan on Tools > Block Doctor. `report` lists everything stored, from both scans. `usage` lists every block type with its provider, posts and uses, or with `--block` or `--provider` the posts that use it, with the position of the block in each. It builds the block usage index first when it was never built, and `--reindex` counts every post again. `--filter` takes core, plugin, theme, unregistered (used, not registered) or unused (registered, not used). `clear` deletes the stored results and scan progress; batches stay, so they can still be undone.
+`keep` saves what the dynamic blocks of an active plugin show as Custom HTML, a revision first and one batch, and lists the blocks it refused; `--dry-run` only counts. `put-back` restores the original markup. Both need `--user` so each post is checked against what that user may edit. `updates` lists the plugin and theme updates that left posts with a broken block; `--check` looks at the versions now instead of waiting for the daily check. `scan` runs the server-side checks on every post and lists what they found. It cannot see invalid markup: that needs the browser scan on Tools > Block Doctor. `report` lists everything stored, from both scans. `usage` lists every block type with its provider, posts and uses, or with `--block` or `--provider` the posts that use it, with the position of the block in each. It builds the block usage index first when it was never built, and `--reindex` counts every post again. `--filter` takes core, plugin, theme, unregistered (used, not registered) or unused (registered, not used). `clear` deletes the stored results and scan progress; batches stay, so they can still be undone.
 
 ## REST API
 
@@ -278,7 +286,9 @@ $plugin->fixer()->undo( 3 );                      // undo batch 3
 | `_block_doctor_kept` post meta | Marker => the original markup of each dynamic block kept as Custom HTML in this post, until it is put back |
 | `block_doctor_keep` option | Per plugin: progress of the keep run, what was kept, the refused blocks, and the batches to put back |
 | `block_doctor_js_blocks` option | Block types the browser registered at the last browser scan |
-| `_block_doctor_use_<block name>` post meta | How many times the post uses that block type. One row per post and block type, in the block usage index |
+| `_block_doctor_usage` post meta | A JSON map of block name to how many times the post uses it. One row per post, in the block usage index |
+| `block_doctor_usage_totals` option | Block usage totals, kept for an hour or until the index changes |
+| `block_doctor_usage_format` option | Which format the index is in, so an index from an older version is rebuilt once |
 | `block_doctor_usage_scan` option | Progress of the last block usage index build |
 | `block_doctor_providers` option | Plugin or theme found for each registered block type, remembered so it is still known after the plugin is off |
 | `block_doctor_js_sources` option | Plugin or theme of blocks registered only in JavaScript, from the browser scan |
