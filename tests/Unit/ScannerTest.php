@@ -194,7 +194,7 @@ final class ScannerTest extends PluginTestCase {
 		$this->assertSame( 'running', $scanner->pause_browser( false )['status'] );
 
 		$this->options[ Scanner::BROWSER ] = 'garbage';
-		$this->assertSame( array( 'status' => 'idle', 'started' => 0, 'finished' => 0, 'cursor' => 0, 'done' => 0, 'total' => 0, 'found' => 0, 'post_type' => '', 'user' => 0 ), $scanner->state( 'browser' ) );
+		$this->assertSame( array( 'status' => 'idle', 'started' => 0, 'finished' => 0, 'cursor' => 0, 'done' => 0, 'skipped' => 0, 'total' => 0, 'found' => 0, 'post_type' => '', 'user' => 0 ), $scanner->state( 'browser' ) );
 	}
 
 	public function test_the_server_scan_runs_in_batches_and_carries_on_with_wp_cron(): void {
@@ -239,6 +239,32 @@ final class ScannerTest extends PluginTestCase {
 		$this->assertSame( array( 4 ), array_keys( $batch['found'] ) );
 		$this->assertSame( array( 4 ), array_keys( $this->options[ Issues::INDEX ] ) );
 		$this->assertSame( array( 2, 4, 1 ), array( $batch['state']['done'], $batch['state']['cursor'], $batch['state']['found'] ), 'skipped posts still move the scan on' );
+		$this->assertSame( 1, $batch['state']['skipped'], 'and the state says one was not checked' );
+	}
+
+	public function test_a_browser_batch_counts_the_posts_it_could_not_check(): void {
+		$scanner = $this->plugin()['scanner'];
+		$scanner->start_browser( array() );
+		$a = $this->add_post( 'a', array( 'ID' => 3 ) );
+		$b = $this->add_post( 'b', array( 'ID' => 4 ) );
+		$this->forbidden = array( 4 );
+
+		// Three posts in the batch: one was left out of the payload, one is refused when its result arrives.
+		$state = $scanner->record(
+			5,
+			3,
+			array(
+				array( 'id' => 3, 'hash' => md5( 'a' ), 'issues' => array() ),
+				array( 'id' => 4, 'hash' => md5( 'b' ), 'issues' => array() ),
+			),
+			false,
+			1
+		);
+
+		$this->assertSame( 3, $state['done'] );
+		$this->assertSame( 1, $state['skipped'] );
+		$state = $scanner->record( 9, 2, array(), false, 99 );
+		$this->assertSame( 3, $state['skipped'], 'a client cannot report more skipped posts than it looked at' );
 	}
 
 	public function test_a_scan_without_a_user_checks_every_post(): void {
