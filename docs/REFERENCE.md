@@ -87,6 +87,12 @@ Every block that was replaced is kept word for word in the post's `_block_doctor
 
 Kept blocks are frozen: they show what they showed then and no longer follow the plugin. Blocks inside a synced pattern are rendered in the pattern's own context. The step is not offered on the network Plugins screen, because content is per site.
 
+### Preview a plugin removal
+
+The step on the Plugins screen says how many posts use a plugin's blocks. **Preview** shows what they would look like. For the posts that use the blocks most, Block Doctor renders the blocks twice in the post's own context: as they are, and with the plugin's or theme's block types unregistered for the length of the render, which is what switching it off does to the front end. Dynamic blocks show nothing without the plugin; static blocks keep their saved HTML.
+
+Each post is `same`, `changed` (other markup or text) or `lost` (text that was there is gone). Only posts the person may edit (`edit_post`) are rendered, and only a sample, the most used first (`block_doctor_preview_posts`, default 10), so a big site stays fast. Nothing is saved, and every block type is registered again afterwards. The text shown is plain text, cut to 200 characters. Blocks render as the person running the preview, not as a visitor. Run `wp block-doctor preview <plugin> --user=<admin>` or call `GET /preview?provider=`.
+
 ### Permissions
 
 The tab and its CSV only count and list post types the person may edit other people's posts in (the post type's own `edit_others_posts` capability), and each listed post also needs `edit_post`. An editor never sees titles, counts or edit links for a post type with capabilities of its own. The scan report, its CSV and the `list-issues` ability only list posts the person may edit, as the fixes always did. The server scan started from the screen or the `run-server-scan` ability checks and stores only posts the person may edit (a scan carried on by WP-Cron keeps the starter's rights), and the counts in the summary cover those posts too. WP-CLI has no user, so it checks every post.
@@ -115,6 +121,7 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_orphans_notice` | filter | `( string $text, array $group, string $key )`. The sentence in the notice after a plugin or theme with blocks in use was switched off |
 | `block_doctor_cli_deactivation_warning` | filter | `( bool $warn )`. Whether `wp plugin deactivate` prints a warning line when the plugin's blocks are in use. Default true. It never blocks |
 | `block_doctor_clear_capability` | filter | `( string $capability )`. Who may clear every stored result (Clear results, `DELETE /results`). Default `manage_options` |
+| `block_doctor_preview_posts` | filter | `( int $posts )`. Posts a removal preview renders twice. The posts that use the plugin's blocks most come first. Default 10, from 1 to 100 |
 | `block_doctor_keep_denylist` | filter | `( string[] $parts )`. Lower case parts of a block name (split at `/`, `-` and `_`) that always refuse a block when keeping what it shows, such as `form` or `cart` |
 | `block_doctor_keep_refuse` | filter | `( string $reason, string $name, string $html, WP_Post $post )`. Why a dynamic block may not be kept as HTML, '' when it passed. Return a reason to refuse it, or '' to allow it |
 | `block_doctor_kept_notice` | filter | `( string $text, array $run, string $key )`. The sentence in the notice that offers Put the blocks back |
@@ -130,6 +137,7 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_usage_index_started` | action | `( array $state )`. The block usage index started building |
 | `block_doctor_usage_index_finished` | action | `( array $state )`. The index covered every post |
 | `block_doctor_post_indexed` | action | `( int $post_id, array $counts )`. A post's block usage was written. `$counts` is block name => uses, empty when the post is not scanned or has no blocks |
+| `block_doctor_removal_previewed` | action | `( string $key, array $result )`. The sample posts of a plugin or theme were rendered with and without its blocks. `$result` has `blocks`, `total`, `sampled`, `broken` and `posts` |
 | `block_doctor_blocks_orphaned` | action | `( string $source, string $key, array $warning )`. A plugin or theme was switched off while posts use its blocks. `$source` is `plugin` or `theme` |
 
 ```php
@@ -223,10 +231,13 @@ wp block-doctor batches [--format=...]
 wp block-doctor undo-batch <id>
 wp block-doctor keep <plugin> [--dry-run]
 wp block-doctor put-back <plugin>
+wp block-doctor preview <plugin> [--format=<format>]
 wp block-doctor clear [--yes]
 ```
 
 `keep` saves what the dynamic blocks of an active plugin show as Custom HTML, a revision first and one batch, and lists the blocks it refused; `--dry-run` only counts. `put-back` restores the original markup. Both need `--user` so each post is checked against what that user may edit. `scan` runs the server-side checks on every post and lists what they found. It cannot see invalid markup: that needs the browser scan on Tools > Block Doctor. `report` lists everything stored, from both scans. `usage` lists every block type with its provider, posts and uses, or with `--block` or `--provider` the posts that use it, with the position of the block in each. It builds the block usage index first when it was never built, and `--reindex` counts every post again. `--filter` takes core, plugin, theme, unregistered (used, not registered) or unused (registered, not used). `clear` deletes the stored results and scan progress; batches stay, so they can still be undone.
+
+`preview` renders a sample of the posts with and without the plugin's blocks and lists each post's result. It needs `--user`, like `keep`, and saves nothing.
 
 ## REST API
 
@@ -242,6 +253,7 @@ The screen uses these routes under `/block-doctor/v1/`, all behind the Block Doc
 | `GET /batches`, `POST /batches` | List batches, or start one |
 | `GET /keep?provider=`, `POST /keep` (`provider`, `restart`) | The dynamic blocks of a plugin and the last keep run, or the next chunk of a run. Call again while `status` is `running` |
 | `POST /keep/put-back` (`provider`) | Put the original blocks back in the next posts. Call again while `remaining` is above 0 |
+| `GET /preview?provider=` | The sample posts of a plugin or theme rendered with and without its blocks, each `same`, `changed` or `lost` |
 | `POST /fix` | Save one fixed post: `post_id`, `batch`, `content`, `hash`, `issues` |
 | `POST /batches/<id>/undo` | Undo the next posts of a batch |
 | `GET /usage?search=&filter=&provider=&page=&per_page=` | Block types for the Block usage tab, with `ready`, `state`, `providers` and `stats` |
