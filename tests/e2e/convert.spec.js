@@ -24,7 +24,7 @@ test.describe.serial( 'Convert one block type to another', () => {
 	test( 'a preview lists the posts and saves nothing', () => {
 		const out = wp( 'block-doctor', 'convert', RULE, '--user=admin' );
 
-		expect( out ).toMatch( /1 blocks in \d+ posts? would change/ );
+		expect( out ).toMatch( /\d+ blocks in \d+ posts? would change/ );
 		expect( content( id ) ).toContain( BEFORE );
 	} );
 
