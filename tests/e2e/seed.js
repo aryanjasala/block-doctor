@@ -119,6 +119,7 @@ const EVENTS = {
 	'acme-events/acme-events.php': `<?php
 /**
  * Plugin Name: Acme Events
+ * Version: 1.0
  */
 add_action( 'init', function () {
 	register_block_type( 'acme/events', array( 'render_callback' => function () {
