@@ -3,7 +3,7 @@
 // plugin, and a clean slate between tests.
 const { wp, wpEval } = require( './utils' );
 
-const OPTIONS = [ 'block_doctor_index', 'block_doctor_scan', 'block_doctor_server_scan', 'block_doctor_batches', 'block_doctor_js_blocks', 'block_doctor_usage_scan', 'block_doctor_providers', 'block_doctor_js_sources', 'block_doctor_affected', 'block_doctor_keep' ];
+const OPTIONS = [ 'block_doctor_index', 'block_doctor_scan', 'block_doctor_server_scan', 'block_doctor_batches', 'block_doctor_js_blocks', 'block_doctor_usage_scan', 'block_doctor_providers', 'block_doctor_js_sources', 'block_doctor_affected', 'block_doctor_keep', 'block_doctor_versions', 'block_doctor_updated' ];
 
 // Markup that is broken the same way on WordPress 6.6, 6.9 and 7.x.
 const MARKUP = {
