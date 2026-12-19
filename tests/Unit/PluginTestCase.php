@@ -19,6 +19,7 @@ use AryanX\Axle\BlockDoctor\Posts;
 use AryanX\Axle\BlockDoctor\Providers;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Scanner;
+use AryanX\Axle\BlockDoctor\Updates;
 use AryanX\Axle\BlockDoctor\Usage;
 use Brain\Monkey\Functions;
 
@@ -357,6 +358,7 @@ abstract class PluginTestCase extends TestCase {
 			'usage'        => $usage,
 			'deactivation' => $deactivation,
 			'keeper'       => new Keeper( $config, $posts, $providers, $batches, $fixer ),
+			'updates'      => new Updates( $config, $posts, $issues, $scanner, $usage, $providers ),
 		);
 	}
 }
