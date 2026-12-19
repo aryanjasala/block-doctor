@@ -16,6 +16,7 @@ use AryanX\Axle\BlockDoctor\Plugin;
 use AryanX\Axle\BlockDoctor\Providers;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Scanner;
+use AryanX\Axle\BlockDoctor\Updates;
 use AryanX\Axle\BlockDoctor\Usage;
 
 defined( 'ABSPATH' ) || exit;
@@ -93,6 +94,13 @@ final class Command {
 	private ?Keeper $keeper;
 
 	/**
+	 * Checks the posts after a plugin or theme with blocks was updated.
+	 *
+	 * @var Updates|null
+	 */
+	private ?Updates $updates;
+
+	/**
 	 * Sets up the command.
 	 *
 	 * @param Config    $config    Defaults and limits.
@@ -104,8 +112,10 @@ final class Command {
 	 * @param Usage     $usage     The block usage index.
 	 * @param Providers $providers Where each block type comes from.
 	 * @param Keeper    $keeper    Keeps what a plugin's dynamic blocks show.
+	 * @param Updates   $updates   Checks the posts after an update.
 	 */
-	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null ) {
+	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null, ?Updates $updates = null ) {
+		$this->updates   = $updates;
 		$this->config    = $config;
 		$this->issues    = $issues;
 		$this->scanner   = $scanner;
@@ -337,6 +347,57 @@ final class Command {
 			);
 		}
 		\WP_CLI\Utils\format_items( $format, $lines, array( 'block', 'title', 'provider', 'type', 'registered', 'posts', 'uses', 'last_used' ) );
+	}
+
+	/**
+	 * Lists the plugin and theme updates that left posts with a broken block.
+	 *
+	 * With --check, first looks at the versions now and checks the posts that use
+	 * the blocks of every plugin or theme that changed since the last check.
+	 * The server checks cannot see invalid markup: run `wp block-doctor scan`
+	 * in the browser or on the Block Doctor screen for that.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--check]
+	 * : Check for updates now, instead of waiting for the daily check.
+	 *
+	 * [--format=<format>]
+	 * : table, csv, json, yaml or count.
+	 * ---
+	 * default: table
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp block-doctor updates --check
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 */
+	public function updates( array $args, array $assoc_args ): void {
+		$updates = $this->updates ?? Plugin::instance()->updates();
+		if ( isset( $assoc_args['check'] ) ) {
+			$updates->check();
+		}
+
+		$rows = array();
+		foreach ( $updates->pending() as $key => $entry ) {
+			$rows[] = array(
+				'provider' => $key,
+				'name'     => $entry['name'],
+				'from'     => $entry['from'],
+				'to'       => $entry['to'],
+				'posts'    => count( $entry['broken'] ),
+				'ids'      => implode( ',', array_slice( $entry['broken'], 0, 20 ) ),
+			);
+		}
+
+		if ( ! $rows && 'table' === ( $assoc_args['format'] ?? 'table' ) ) {
+			\WP_CLI::success( 'No update has left posts with a broken block.' );
+			return;
+		}
+		\WP_CLI\Utils\format_items( (string) ( $assoc_args['format'] ?? 'table' ), $rows, array( 'provider', 'name', 'from', 'to', 'posts', 'ids' ) );
 	}
 
 	/**

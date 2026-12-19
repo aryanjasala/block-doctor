@@ -271,7 +271,7 @@ final class Plugin {
 			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper ),
 			new Page( $this->config, $this->report, $this->usage ),
 			new Dashboard( $this->config, $this->report ),
-			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper ),
+			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper, $this->updates ),
 			new Abilities( $this->config, $this->posts, $this->issues, $this->scanner, $this->fixer, $this->report, $this->usage, $this->providers ),
 		);
 
@@ -280,7 +280,7 @@ final class Plugin {
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper ) );
+			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->updates ) );
 		}
 	}
 }
