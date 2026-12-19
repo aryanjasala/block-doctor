@@ -105,6 +105,13 @@ final class Plugin {
 	private Keeper $keeper;
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @var Converter
+	 */
+	private Converter $converter;
+
+	/**
 	 * Starts the plugin. Runs on `plugins_loaded`.
 	 */
 	public static function boot(): void {
@@ -147,6 +154,7 @@ final class Plugin {
 		$this->usage        = new Usage( $this->config, $this->posts, $this->providers );
 		$this->deactivation = new Deactivation( $this->config, $this->usage, $this->providers );
 		$this->keeper       = new Keeper( $this->config, $this->posts, $this->providers, $this->batches, $this->fixer );
+		$this->converter    = new Converter( $this->config, $this->usage, $this->batches, $this->fixer );
 	}
 
 	/**
@@ -240,6 +248,15 @@ final class Plugin {
 	}
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @return Converter
+	 */
+	public function converter(): Converter {
+		return $this->converter;
+	}
+
+	/**
 	 * Registers the services.
 	 */
 	private function register(): void {
@@ -249,7 +266,7 @@ final class Plugin {
 			$this->usage,
 			$this->deactivation,
 			$this->keeper,
-			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper ),
+			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper, $this->converter ),
 			new Page( $this->config, $this->report, $this->usage ),
 			new Dashboard( $this->config, $this->report ),
 			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper ),
@@ -261,7 +278,7 @@ final class Plugin {
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper ) );
+			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->converter ) );
 		}
 	}
 }

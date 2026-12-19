@@ -10,6 +10,7 @@ namespace AryanX\Axle\BlockDoctor\Rest;
 use AryanX\Axle\BlockDoctor\Admin\Page;
 use AryanX\Axle\BlockDoctor\Batches;
 use AryanX\Axle\BlockDoctor\Config;
+use AryanX\Axle\BlockDoctor\Converter;
 use AryanX\Axle\BlockDoctor\Deactivation;
 use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
@@ -111,6 +112,13 @@ final class Controller implements Service {
 	private Keeper $keeper;
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @var Converter|null
+	 */
+	private ?Converter $converter;
+
+	/**
 	 * Sets up the routes.
 	 *
 	 * @param Config       $config  Defaults and limits.
@@ -124,8 +132,9 @@ final class Controller implements Service {
 	 * @param Providers    $providers    Where each block type comes from.
 	 * @param Deactivation $deactivation Warnings before a plugin is turned off.
 	 * @param Keeper       $keeper       Keeps what a plugin's dynamic blocks show.
+	 * @param Converter    $converter    Converts one block type to another.
 	 */
-	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper ) {
+	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper, ?Converter $converter = null ) {
 		$this->config       = $config;
 		$this->posts        = $posts;
 		$this->issues       = $issues;
@@ -137,6 +146,7 @@ final class Controller implements Service {
 		$this->providers    = $providers;
 		$this->deactivation = $deactivation;
 		$this->keeper       = $keeper;
+		$this->converter    = $converter;
 	}
 
 	/**
@@ -423,6 +433,34 @@ final class Controller implements Service {
 
 		register_rest_route(
 			self::NAMESPACE,
+			'/convert',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'convert' ),
+				'permission_callback' => array( $this->config, 'can_convert' ),
+				'args'                => array(
+					'rule'  => array(
+						'type'     => 'object',
+						'required' => true,
+					),
+					'apply' => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
+					'batch' => array(
+						'type'    => 'integer',
+						'default' => 0,
+					),
+					'after' => array(
+						'type'    => 'integer',
+						'default' => 0,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
 			'/keep/put-back',
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
@@ -459,6 +497,27 @@ final class Controller implements Service {
 	 */
 	public function keep( $request ) {
 		$result = $this->keeper->step( (string) $request->get_param( 'provider' ), (bool) $request->get_param( 'restart' ) );
+
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	/**
+	 * POST /convert: previews a block conversion, or with `apply` saves the next posts. Call again with `batch` and `after` while `done` is false.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function convert( $request ) {
+		if ( ! $this->converter ) {
+			return new \WP_Error( 'block_doctor_convert', __( 'Conversion is not available.', 'block-doctor' ), array( 'status' => 500 ) );
+		}
+		$rule = $this->converter->rule( (array) $request->get_param( 'rule' ) );
+		if ( is_wp_error( $rule ) ) {
+			return $rule;
+		}
+		$result = $request->get_param( 'apply' )
+			? $this->converter->step( $rule, (int) $request->get_param( 'batch' ), (int) $request->get_param( 'after' ) )
+			: $this->converter->preview( $rule );
 
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
