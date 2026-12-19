@@ -247,6 +247,34 @@ final class Config {
 	}
 
 	/**
+	 * Whether Block Doctor looks at the posts that use a plugin's or theme's blocks after it was updated.
+	 *
+	 * @return bool
+	 */
+	public function update_check(): bool {
+		/**
+		 * Filters whether an update of a plugin or theme that provides blocks starts a check of the posts that use them.
+		 *
+		 * @param bool $enabled Default true.
+		 */
+		return (bool) apply_filters( 'block_doctor_update_check', true );
+	}
+
+	/**
+	 * Most posts one update check looks at for each plugin or theme.
+	 *
+	 * @return int
+	 */
+	public function update_check_limit(): int {
+		/**
+		 * Filters how many posts the check after an update looks at for each updated plugin or theme. The most used posts come first.
+		 *
+		 * @param int $limit Default 500, from 1 to 5000.
+		 */
+		return max( 1, min( 5000, (int) apply_filters( 'block_doctor_update_check_limit', 500 ) ) );
+	}
+
+	/**
 	 * Whether WP-CLI prints a warning when a plugin with blocks in use is deactivated.
 	 *
 	 * @return bool

@@ -229,6 +229,25 @@ final class Providers {
 	}
 
 	/**
+	 * The installed version of a plugin or theme.
+	 *
+	 * @param array $provider A provider from for_block().
+	 * @return string Empty when it is not known, or not installed.
+	 */
+	public function version( array $provider ): string {
+		if ( 'theme' === $provider['type'] && '' !== $provider['slug'] && function_exists( 'wp_get_theme' ) ) {
+			$theme = wp_get_theme( $provider['slug'] );
+
+			return $theme->exists() ? (string) $theme->get( 'Version' ) : '';
+		}
+		if ( in_array( $provider['type'], array( 'plugin', 'mu-plugin' ), true ) && '' !== $provider['basename'] ) {
+			return (string) ( $this->plugins()[ $provider['basename'] ]['Version'] ?? '' );
+		}
+
+		return '';
+	}
+
+	/**
 	 * Works out one provider.
 	 *
 	 * @param string $name Block name.
