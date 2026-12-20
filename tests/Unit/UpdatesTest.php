@@ -131,8 +131,13 @@ final class UpdatesTest extends PluginTestCase {
 		$updates = $this->plugin()['updates'];
 		$updates->check();
 		$this->version = '2.0';
+		$state = $this->options[ Usage::STATE ];
 		unset( $this->options[ Usage::STATE ] );
 		$this->assertSame( array(), $this->plugin()['updates']->check() );
+		$this->assertSame( array( self::KEY => '1.0' ), $this->options[ Updates::VERSIONS ], 'the old version stays, so the update is checked once the index exists' );
+
+		$this->options[ Usage::STATE ] = $state;
+		$this->assertArrayHasKey( self::KEY, $this->plugin()['updates']->check() );
 		$this->assertSame( array( self::KEY => '2.0' ), $this->options[ Updates::VERSIONS ] );
 
 		Filters\expectApplied( 'block_doctor_update_check' )->andReturn( false );

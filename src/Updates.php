@@ -167,20 +167,28 @@ final class Updates implements Service {
 		$seen    = $this->versions();
 		$current = $this->current();
 		$broke   = array();
+		$waiting = array();
 
 		foreach ( $current as $key => $info ) {
 			if ( ! isset( $seen[ $key ] ) || $seen[ $key ] === $info['version'] ) {
 				continue;
 			}
 			$entry = $this->recheck( $key, $info['provider'], $info['blocks'], $seen[ $key ], $info['version'] );
-			if ( $entry && $entry['broken'] ) {
+			if ( null === $entry ) {
+				// Nothing could be checked yet (no usage index), so keep the old version and look again next time.
+				$waiting[ $key ] = true;
+				continue;
+			}
+			if ( $entry['broken'] ) {
 				$broke[ $key ] = $entry;
 			}
 		}
 
 		$versions = $seen;
 		foreach ( $current as $key => $info ) {
-			$versions[ $key ] = $info['version'];
+			if ( ! isset( $waiting[ $key ] ) ) {
+				$versions[ $key ] = $info['version'];
+			}
 		}
 		update_option( self::VERSIONS, $versions, false );
 
