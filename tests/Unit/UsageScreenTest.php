@@ -55,12 +55,16 @@ final class UsageScreenTest extends PluginTestCase {
 		\WP_Block_Type_Registry::$props          = array( 'acme/slider' => array( 'title' => 'Slider' ) );
 		$this->options[ Usage::STATE ]           = array( 'status' => 'done', 'finished' => 1700000000 );
 		$this->options[ Providers::REMEMBERED ]  = array( 'acme/slider' => array( 'type' => 'plugin', 'slug' => 'acme', 'name' => 'Acme', 'basename' => 'acme/acme.php' ) );
-		$this->db->rows['GROUP BY m.meta_key']   = array(
-			array( 'meta_key' => Usage::PREFIX . 'core/image', 'posts' => '9', 'uses' => '20', 'last' => '2026-11-01 10:00:00' ),
-			array( 'meta_key' => Usage::PREFIX . 'acme/slider', 'posts' => '3', 'uses' => '4', 'last' => '2026-11-02 10:00:00' ),
+		$rows = array(
+			\BD_Test_Db::usage_row( 5, array( 'acme/slider' => 2, 'core/image' => 2 ) ),
+			\BD_Test_Db::usage_row( 6, array( 'acme/slider' => 1, 'core/image' => 1 ) ),
+			\BD_Test_Db::usage_row( 7, array( 'acme/slider' => 1, 'core/image' => 1 ), '2026-11-01 10:00:00' ),
 		);
-		$this->db->vars['COUNT(DISTINCT']        = '3';
-		$this->db->rows['GROUP BY m.post_id']    = array( array( 'id' => '5', 'uses' => '2' ), array( 'id' => '6', 'uses' => '1' ), array( 'id' => '7', 'uses' => '1' ) );
+		// Six more posts use the image block, so nine use it, sixteen times between them.
+		for ( $id = 20; $id < 26; $id++ ) {
+			$rows[] = \BD_Test_Db::usage_row( $id, array( 'core/image' => 20 === $id ? 11 : 1 ), '2026-11-01 10:00:00' );
+		}
+		$this->db->usage_rows( $rows );
 		$this->add_post( 'x', array( 'ID' => 5, 'post_title' => 'Home', 'post_modified_gmt' => '2026-11-03 10:00:00' ) );
 		$this->add_post( 'x', array( 'ID' => 6, 'post_title' => 'About', 'post_modified_gmt' => '2026-11-03 10:00:00' ) );
 		$this->add_post( 'x', array( 'ID' => 7, 'post_title' => 'Private plans', 'post_modified_gmt' => '2026-11-03 10:00:00' ) );
