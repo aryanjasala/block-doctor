@@ -82,7 +82,7 @@ final class Scanner implements Service {
 	 * State of a scan.
 	 *
 	 * @param string $source `browser` or `server`.
-	 * @return array{status: string, started: int, finished: int, cursor: int, done: int, total: int, found: int, post_type: string, user: int}
+	 * @return array{status: string, started: int, finished: int, cursor: int, done: int, skipped: int, total: int, found: int, post_type: string, user: int}
 	 */
 	public function state( string $source ): array {
 		$state = get_option( 'server' === $source ? self::SERVER : self::BROWSER, array() );
@@ -94,6 +94,7 @@ final class Scanner implements Service {
 			'finished'  => (int) ( $state['finished'] ?? 0 ),
 			'cursor'    => (int) ( $state['cursor'] ?? 0 ),
 			'done'      => (int) ( $state['done'] ?? 0 ),
+			'skipped'   => (int) ( $state['skipped'] ?? 0 ),
 			'total'     => (int) ( $state['total'] ?? 0 ),
 			'found'     => (int) ( $state['found'] ?? 0 ),
 			'post_type' => (string) ( $state['post_type'] ?? '' ),
@@ -142,21 +143,27 @@ final class Scanner implements Service {
 	 * @param int   $count    Posts the browser looked at, including any it skipped.
 	 * @param array $results  Each `array( 'id' => int, 'hash' => md5 of the content checked, 'issues' => array )`.
 	 * @param bool  $finished Whether there are no posts after this batch.
+	 * @param int   $skipped  Posts of the batch the user cannot edit, so they were not sent.
 	 * @return array State.
 	 */
-	public function record( int $cursor, int $count, array $results, bool $finished ): array {
-		$state = $this->state( 'browser' );
+	public function record( int $cursor, int $count, array $results, bool $finished, int $skipped = 0 ): array {
+		$state    = $this->state( 'browser' );
+		$rejected = 0;
 
 		// One write of the results index for the whole batch, not one per post.
 		$state['found'] += $this->issues->batch(
-			function () use ( $results ): int {
+			function () use ( $results, &$rejected ): int {
 				$found = 0;
 				foreach ( $results as $result ) {
 					if ( ! is_array( $result ) ) {
 						continue;
 					}
 					$post = get_post( (int) ( $result['id'] ?? 0 ) );
-					if ( ! $post || ! $this->posts->is_scanned( $post ) || ! current_user_can( 'edit_post', $post->ID ) ) {
+					if ( ! $post || ! $this->posts->is_scanned( $post ) ) {
+						continue;
+					}
+					if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+						++$rejected;
 						continue;
 					}
 					if ( $this->scan_post( $post, (array) ( $result['issues'] ?? array() ), (string) ( $result['hash'] ?? '' ) ) ) {
@@ -170,6 +177,8 @@ final class Scanner implements Service {
 
 		$state['cursor'] = max( $state['cursor'], $cursor );
 		$state['done']  += max( 0, $count );
+		// Posts the user cannot edit are never checked, so the totals must not read as if they were.
+		$state['skipped'] += min( max( 0, $count ), max( max( 0, $skipped ), $rejected ) );
 		if ( $finished ) {
 			$this->finish( 'browser', $state );
 		} else {
@@ -233,8 +242,9 @@ final class Scanner implements Service {
 			foreach ( $posts as $post ) {
 				$state['cursor'] = (int) $post->ID;
 				++$state['done'];
-				// Posts this user cannot edit are not checked or stored.
+				// Posts this user cannot edit are not checked or stored, and the state says how many.
 				if ( $user && ! user_can( $user, 'edit_post', $post->ID ) ) {
+					++$state['skipped'];
 					continue;
 				}
 				$server = array();
@@ -322,6 +332,7 @@ final class Scanner implements Service {
 			'finished'  => 0,
 			'cursor'    => 0,
 			'done'      => 0,
+			'skipped'   => 0,
 			'total'     => $this->posts->total( $post_type ),
 			'found'     => 0,
 			'post_type' => $post_type,
@@ -333,7 +344,7 @@ final class Scanner implements Service {
 		 * Fires when a scan starts.
 		 *
 		 * @param string $source `browser` (Tools > Block Doctor) or `server` (WP-CLI, abilities, WP-Cron).
-		 * @param array  $state  status, started, finished, cursor, done, total, found, post_type, user.
+		 * @param array  $state  status, started, finished, cursor, done, skipped, total, found, post_type, user.
 		 */
 		do_action( 'block_doctor_scan_started', $source, $state );
 
@@ -355,7 +366,7 @@ final class Scanner implements Service {
 		 * Fires when a scan reaches the last post.
 		 *
 		 * @param string $source `browser` or `server`.
-		 * @param array  $state  status, started, finished, cursor, done, total, found (posts with issues), post_type.
+		 * @param array  $state  status, started, finished, cursor, done, skipped (posts the user could not edit, so not checked), total, found (posts with issues), post_type, user.
 		 */
 		do_action( 'block_doctor_scan_finished', $source, $state );
 	}

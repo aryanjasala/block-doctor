@@ -659,7 +659,7 @@
 						} );
 						results.push( { id: post.id, hash: post.hash, issues } );
 					} );
-					current = await request( 'POST', '/results', { cursor: page.next, count: page.count, finished: page.done, results } );
+					current = await request( 'POST', '/results', { cursor: page.next, count: page.count, skipped: page.skipped || 0, finished: page.done, results } );
 					setSummary( current );
 					cursor = page.next;
 					checked += page.count;
@@ -722,8 +722,19 @@
 						', ',
 						sprintf(
 							/* translators: %s: number of posts. */
-							_n( '%s post checked.', '%s posts checked.', state.done, 'block-doctor' ),
-							state.done
+							_n( '%s post checked.', '%s posts checked.', state.done - ( state.skipped || 0 ), 'block-doctor' ),
+							state.done - ( state.skipped || 0 )
+						)
+				  )
+				: null,
+			state.status === 'done' && ! running && state.skipped > 0
+				? el(
+						'p',
+						{ className: 'bdr-skipped' },
+						sprintf(
+							/* translators: %s: number of posts. */
+							_n( '%s post was not checked because you cannot edit it.', '%s posts were not checked because you cannot edit them.', state.skipped, 'block-doctor' ),
+							state.skipped
 						)
 				  )
 				: null,
