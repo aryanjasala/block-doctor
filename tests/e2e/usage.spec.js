@@ -39,8 +39,8 @@ test.describe.serial( 'Block usage', () => {
 		expect( rows.find( ( row ) => row.block === 'core/group' ) ).toMatchObject( { provider: 'WordPress', type: 'core', posts: 1 } );
 		expect( rows.find( ( row ) => row.block === 'core/button' ), 'registered blocks nobody uses are listed too' ).toMatchObject( { posts: 0, uses: 0 } );
 
-		// One meta row per post and block type, in the database.
-		expect( wpEval( `echo get_post_meta( ${ ids.galleryA }, '_block_doctor_use_acme/gallery', true );` ) ).toBe( '2' );
+		// One meta row per post, holding a block => uses map, in the database.
+		expect( JSON.parse( wpEval( `echo get_post_meta( ${ ids.galleryA }, '_block_doctor_usage', true );` ) )[ 'acme/gallery' ] ).toBe( 2 );
 		expect( wp( 'block-doctor', 'usage', '--filter=unused', '--format=count' ) ).not.toBe( '0' );
 
 		const posts = JSON.parse( wp( 'block-doctor', 'usage', '--block=acme/gallery', '--format=json' ) );
@@ -59,7 +59,7 @@ test.describe.serial( 'Block usage', () => {
 
 		wp( 'post', 'update', String( id ), '--post_content=<!-- wp:acme/gallery /-->' );
 		expect( count() ).toBe( 1 );
-		expect( wpEval( `echo get_post_meta( ${ id }, '_block_doctor_use_acme/ticker', true ) === '' ? 'gone' : 'there';` ) ).toBe( 'gone' );
+		expect( wpEval( `echo strpos( (string) get_post_meta( ${ id }, '_block_doctor_usage', true ), 'acme/ticker' ) === false ? 'gone' : 'there';` ) ).toBe( 'gone' );
 		expect( JSON.parse( wp( 'block-doctor', 'usage', '--block=acme/gallery', '--format=json' ) ) ).toHaveLength( 4 );
 
 		wp( 'post', 'delete', String( id ) );

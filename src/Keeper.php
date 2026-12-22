@@ -85,6 +85,13 @@ final class Keeper implements Service {
 	private Fixer $fixer;
 
 	/**
+	 * The block usage index, which says which posts use a block.
+	 *
+	 * @var Usage
+	 */
+	private Usage $usage;
+
+	/**
 	 * Sets up the keeper.
 	 *
 	 * @param Config    $config    Defaults and limits.
@@ -92,13 +99,15 @@ final class Keeper implements Service {
 	 * @param Providers $providers Where each block type comes from.
 	 * @param Batches   $batches   Fix batches.
 	 * @param Fixer     $fixer     Saves content with a revision first.
+	 * @param Usage     $usage     The block usage index.
 	 */
-	public function __construct( Config $config, Posts $posts, Providers $providers, Batches $batches, Fixer $fixer ) {
+	public function __construct( Config $config, Posts $posts, Providers $providers, Batches $batches, Fixer $fixer, Usage $usage ) {
 		$this->config    = $config;
 		$this->posts     = $posts;
 		$this->providers = $providers;
 		$this->batches   = $batches;
 		$this->fixer     = $fixer;
+		$this->usage     = $usage;
 	}
 
 	/**
@@ -149,7 +158,7 @@ final class Keeper implements Service {
 		return array(
 			'blocks'   => count( $names ),
 			'posts'    => count( $posts ),
-			'can_keep' => $names && $posts && $this->plugin_is_active( $key ),
+			'can_keep' => $names && $posts && $this->config->can_keep() && $this->plugin_is_active( $key ),
 		);
 	}
 
@@ -350,6 +359,9 @@ final class Keeper implements Service {
 	 * @return array|\WP_Error The run: `status`, `posts_total`, `done`, `kept` (blocks), `kept_posts`, `refused`, `skipped`, `batch`.
 	 */
 	public function step( string $key, bool $restart = false ) {
+		if ( ! $this->config->can_keep() ) {
+			return new \WP_Error( 'block_doctor_keep_forbidden', __( 'Sorry, you are not allowed to keep or put back the blocks of a plugin.', 'block-doctor' ), array( 'status' => rest_authorization_required_code() ) );
+		}
 		if ( 0 !== strpos( $key, 'plugin:' ) ) {
 			return new \WP_Error( 'block_doctor_keep_key', __( 'Blocks can only be kept for a plugin.', 'block-doctor' ), array( 'status' => 400 ) );
 		}
@@ -408,6 +420,9 @@ final class Keeper implements Service {
 	 * @return array{restored: int, skipped: array<int, string>, remaining: int}|\WP_Error
 	 */
 	public function put_back( string $key, int $limit = 0 ) {
+		if ( ! $this->config->can_keep() ) {
+			return new \WP_Error( 'block_doctor_keep_forbidden', __( 'Sorry, you are not allowed to keep or put back the blocks of a plugin.', 'block-doctor' ), array( 'status' => rest_authorization_required_code() ) );
+		}
 		$runs = $this->runs();
 		$run  = $runs[ $key ] ?? null;
 		if ( ! $run || empty( $run['batches'] ) ) {
@@ -832,17 +847,7 @@ final class Keeper implements Service {
 	 * @return int[]
 	 */
 	private function post_ids( array $names, int $after, int $limit ): array {
-		global $wpdb;
-
-		$keys = array_values( array_unique( array_map( array( Usage::class, 'meta_key' ), $names ) ) );
-		if ( ! $keys ) {
-			return array();
-		}
-		$in     = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		$params = array_merge( $keys, array( $after, $limit > 0 ? $limit : 1000000 ) );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The IN list is made of placeholders only; the cursor changes with every call.
-		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ({$in}) AND post_id > %d ORDER BY post_id ASC LIMIT %d", $params ) ) );
+		return $this->usage->post_ids_using( $names, $after, $limit );
 	}
 
 	/**
@@ -951,7 +956,8 @@ final class Keeper implements Service {
 			);
 		}
 
-		foreach ( $this->waiting() as $key => $run ) {
+		// Only people who may put blocks back are offered the button.
+		foreach ( $this->config->can_keep() ? $this->waiting() : array() as $key => $run ) {
 			$url  = wp_nonce_url(
 				add_query_arg(
 					array(
@@ -991,8 +997,8 @@ final class Keeper implements Service {
 	 * The notice's button: puts the blocks back and returns to the screen.
 	 */
 	public function handle_put_back(): void {
-		if ( ! $this->config->can_use() ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to use Block Doctor.', 'block-doctor' ), 403 );
+		if ( ! $this->config->can_keep() ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to put blocks back.', 'block-doctor' ), 403 );
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below, once the key is known.
 		$key = isset( $_GET['provider'] ) ? sanitize_text_field( wp_unslash( $_GET['provider'] ) ) : '';
