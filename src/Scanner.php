@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * batches, checks them with the block editor's own parser, and posts the
  * results here. Each batch also runs the server checks on the same posts.
  *
- * The server scan runs only the server checks, from WP-CLI, an ability or
+ * The server scan runs only the server checks, from WP-CLI or
  * WP-Cron, a batch at a time.
  */
 final class Scanner implements Service {
@@ -343,7 +343,7 @@ final class Scanner implements Service {
 		/**
 		 * Fires when a scan starts.
 		 *
-		 * @param string $source `browser` (Tools > Block Doctor) or `server` (WP-CLI, abilities, WP-Cron).
+		 * @param string $source `browser` (Tools > Block Doctor) or `server` (WP-CLI, WP-Cron).
 		 * @param array  $state  status, started, finished, cursor, done, skipped, total, found, post_type, user.
 		 */
 		do_action( 'block_doctor_scan_started', $source, $state );
