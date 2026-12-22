@@ -59,8 +59,7 @@ final class UpdatesTest extends PluginTestCase {
 		\WP_Block_Type_Registry::$names         = array( 'core/image' );
 		$this->options[ Providers::REMEMBERED ] = array( 'acme/slider' => array( 'type' => 'plugin', 'slug' => 'acme-blocks', 'name' => 'Acme Blocks', 'basename' => 'acme-blocks/acme-blocks.php' ) );
 		$this->options[ Usage::STATE ]          = array( 'status' => 'done', 'finished' => 1700000000 );
-		$this->db->vars['COUNT(DISTINCT']       = '2';
-		$this->db->rows['GROUP BY m.post_id']   = array( array( 'id' => '5', 'uses' => '9' ), array( 'id' => '6', 'uses' => '3' ) );
+		$this->db->usage_rows( array( \BD_Test_Db::usage_row( 5, array( 'acme/slider' => 9 ) ), \BD_Test_Db::usage_row( 6, array( 'acme/slider' => 3 ) ) ) );
 		$this->add_post( 'slider', array( 'ID' => 5, 'post_title' => 'Home' ) );
 		$this->add_post( 'slider', array( 'ID' => 6, 'post_title' => 'Secret' ) );
 		$this->forbidden = array( 6 );
