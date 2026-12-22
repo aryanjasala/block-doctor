@@ -72,7 +72,7 @@ Free and open source under the GPL. No pro version, no upsells, no ads in wp-adm
 
 * Filters for every default, limit and list, and actions when a scan starts and finishes, issues are found, a post is fixed and a batch is undone. JavaScript filters and actions too, to skip posts or repair a block your own way. See the reference on GitHub.
 * WP-CLI: `wp block-doctor scan`, `report`, `usage`, `batches`, `undo-batch`, `keep`, `put-back` and `clear`.
-* On WordPress 6.9 and later, abilities let AI agents read the results and the block usage, run the server-side scan, undo a batch, and keep or put back a plugin's dynamic blocks.
+* On WordPress 6.9 and later, abilities let AI agents read the results and the block usage. They only read: scans, fixes and Undo batch stay on the Block Doctor screen, the REST routes and WP-CLI.
 * A CSV download of every issue, a dashboard widget with the counts, and a Site Health check that says how many posts have broken blocks.
 
 == Frequently Asked Questions ==

@@ -234,18 +234,13 @@ wp.hooks.addFilter( 'blockDoctor.shouldScanPost', 'my-plugin', ( scan, post ) =>
 
 On WordPress 6.9 and later, Block Doctor registers [abilities](https://developer.wordpress.org/apis/abilities/), which AI agents find and run through the [MCP adapter](https://github.com/WordPress/mcp-adapter) and anything else through the REST API under `/wp-abilities/v1/`. Each one is marked public, which the MCP adapter needs before it lists an ability. All of them need the Block Doctor capability.
 
-Invalid markup can only be found and fixed in the browser, so the abilities cover the stored results, the server-side checks, block usage and Undo batch.
+Abilities only read. Scans, fixes, keeping blocks and Undo batch change posts, so they are on Tools > Block Doctor, the REST routes and WP-CLI, not here. Invalid markup can only be found in the browser, so the abilities cover the stored results and block usage.
 
 | Ability | Does |
 | --- | --- |
 | `block-doctor/get-scan-summary` | Read-only. Issue and post counts per kind, posts with broken blocks, and the state of the last browser and server scans |
 | `block-doctor/list-issues` | Read-only. Posts with issues that the user may edit, with filters `kind`, `post_type`, `post_id`, `page`, `per_page` (up to 100). Each post has `status_label`, its issues (with `detail` and `excerpt`) and `stale` when it changed since the scan |
-| `block-doctor/run-server-scan` | Runs the server checks. With `post_id`, on that post now. Otherwise the first batch now and the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST` |
 | `block-doctor/get-block-usage` | Read-only. Block types with their provider, posts, uses and last use, filtered by `filter` (core, plugin, theme, unregistered, unused), `search` or `provider`. With `block`, or `provider`, the posts that use it, with the position of the block in each. Only post types and posts the user may edit. `ready` is false while the index is still building |
-| `block-doctor/run-usage-index` | Builds the block usage index: the first batch now, the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST`. Changes no post |
-| `block-doctor/undo-batch` | Destructive. Undoes `batch_id`, up to 100 posts per call; call again while `remaining` is above 0. The REST API runs it with `DELETE` |
-| `block-doctor/keep-blocks` | Destructive, with Undo. `plugin` (plugin file). While the plugin is on, saves each dynamic block as a Custom HTML block through the fixer (revision first, one batch), refuses blocks that depend on the visitor and lists them, and never touches posts the caller cannot edit. Call again while `status` is `running` |
-| `block-doctor/put-blocks-back` | Destructive. `plugin`. Replaces the Custom HTML blocks Block Doctor made with the exact original markup, a revision first. Call again while `remaining` is above 0 |
 
 ## WP-CLI
 
