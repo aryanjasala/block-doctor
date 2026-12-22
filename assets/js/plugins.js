@@ -374,7 +374,7 @@
 
 					const dynamic = warning.dynamic || { blocks: 0, posts: 0, can_keep: false };
 					extra.push( node( 'p', { class: 'block-doctor-consequence', text: consequence( info.action, dynamic, wp.i18n ) } ) );
-					show( intro, extra, { preview: data.preview !== false, keep: dynamic.can_keep && data.keep !== false ? dynamic : null } );
+					show( intro, extra, { preview: true, keep: dynamic.can_keep && data.keep !== false ? dynamic : null } );
 				} )
 				.catch( () => {
 					show( __( 'Block Doctor could not check where this plugin\'s blocks are used.', 'block-doctor' ), [ node( 'p', { text: __( 'Nothing is blocked. You can carry on, or cancel and try again in a moment.', 'block-doctor' ) } ) ] );
