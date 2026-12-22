@@ -106,6 +106,7 @@ Replace the block of an old plugin with another block across the site. A rule is
 - The posts come from the block usage index, so build it first. Only posts the person may edit (`edit_post`) are listed and saved, and the person needs `manage_options` (`block_doctor_convert_capability`).
 - Every post is saved through the fixer: a revision first, refused when the post changed or someone has it open, and the whole run is one batch that **Undo batch** undoes. A post whose markup would be rewritten in other places by parsing and saving it again is left alone and listed.
 - A preview lists the posts and blocks that would change, with the content before and after for the first few (`block_doctor_convert_preview_posts`). Nothing is saved until you apply.
+- The **Convert blocks** tab on Tools > Block Doctor does the same with a form: the two block names, rename and set as one `name = value` per line, remove as a comma list, and a box to keep the saved HTML. **Preview the change** shows each post with a diff, **Convert the blocks** asks once more and runs in steps, and the notice that follows has **Undo batch**. The tab only shows for people who pass `block_doctor_convert_capability`.
 
 ### Who sees what
 
