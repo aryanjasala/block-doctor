@@ -13,6 +13,7 @@ use AryanX\Axle\BlockDoctor\Deactivation;
 use AryanX\Axle\BlockDoctor\Keeper;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Service;
+use AryanX\Axle\BlockDoctor\Updates;
 use AryanX\Axle\BlockDoctor\Usage;
 
 defined( 'ABSPATH' ) || exit;
@@ -52,14 +53,23 @@ final class SiteHealth implements Service {
 	private ?Keeper $keeper;
 
 	/**
+	 * Updates that broke blocks.
+	 *
+	 * @var Updates|null
+	 */
+	private ?Updates $updates;
+
+	/**
 	 * Sets up the checks.
 	 *
 	 * @param Report       $report       The report.
 	 * @param Usage        $usage        The block usage index.
 	 * @param Deactivation $deactivation Blocks left behind by plugins and themes that are off.
 	 * @param Keeper|null  $keeper       Blocks kept as HTML.
+	 * @param Updates|null $updates      Updates that broke blocks.
 	 */
-	public function __construct( Report $report, Usage $usage, Deactivation $deactivation, ?Keeper $keeper = null ) {
+	public function __construct( Report $report, Usage $usage, Deactivation $deactivation, ?Keeper $keeper = null, ?Updates $updates = null ) {
+		$this->updates      = $updates;
 		$this->report       = $report;
 		$this->usage        = $usage;
 		$this->deactivation = $deactivation;
@@ -89,6 +99,12 @@ final class SiteHealth implements Service {
 				'label' => __( 'Blocks of plugins and themes that are off', 'block-doctor' ),
 				'test'  => array( $this, 'run_orphans' ),
 			);
+			if ( $this->updates ) {
+				$tests['direct']['block_doctor_updates'] = array(
+					'label' => __( 'Blocks broken by a plugin or theme update', 'block-doctor' ),
+					'test'  => array( $this, 'run_updates' ),
+				);
+			}
 			if ( $this->keeper ) {
 				$tests['direct']['block_doctor_kept'] = array(
 					'label' => __( 'Blocks kept as HTML while their plugin is on', 'block-doctor' ),
@@ -126,8 +142,16 @@ final class SiteHealth implements Service {
 			return $result;
 		}
 
-		$broken = (int) $summary['broken_posts'];
+		$coverage = $this->coverage( $summary );
+		$broken   = (int) $summary['broken_posts'];
 		if ( ! $broken ) {
+			if ( '' !== $coverage ) {
+				$result['status']         = 'recommended';
+				$result['badge']['color'] = 'orange';
+				$result['label']          = __( 'The last scan did not cover every post', 'block-doctor' );
+				$result['description']    = '<p>' . esc_html( $coverage ) . '</p><p>' . esc_html__( 'No broken blocks were found in the posts it did check. Run the scan again as someone who can edit every post.', 'block-doctor' ) . '</p>';
+			}
+
 			return $result;
 		}
 
@@ -139,9 +163,41 @@ final class SiteHealth implements Service {
 		if ( $summary['last_scan'] ) {
 			$result['description'] .= '<p>' . esc_html__( 'Last scan:', 'block-doctor' ) . ' ' . AxleUi::relative_time( (int) $summary['last_scan'] ) . '</p>';
 		}
+		if ( '' !== $coverage ) {
+			$result['description'] .= '<p>' . esc_html( $coverage ) . '</p>';
+		}
 		$result['actions'] = sprintf( '<p><a href="%s">%s</a></p>', esc_url( Page::url() ), esc_html__( 'Review and fix them', 'block-doctor' ) );
 
 		return $result;
+	}
+
+	/**
+	 * Says how much of the site the last scan covered, when it could not check every post.
+	 *
+	 * @param array $summary Report summary.
+	 * @return string Empty when the last scan checked every post it was asked to.
+	 */
+	private function coverage( array $summary ): string {
+		$scan = $summary['browser'];
+		if ( $summary['server']['finished'] > $scan['finished'] ) {
+			$scan = $summary['server'];
+		}
+		$skipped = (int) ( $scan['skipped'] ?? 0 );
+		if ( $skipped < 1 ) {
+			return '';
+		}
+
+		$user = ! empty( $scan['user'] ) ? get_userdata( (int) $scan['user'] ) : false;
+		$name = $user && ! empty( $user->display_name ) ? (string) $user->display_name : __( 'a user', 'block-doctor' );
+		$done = max( 0, (int) $scan['done'] );
+
+		return sprintf(
+			/* translators: 1: user name, 2: posts checked, 3: posts in the scan. */
+			__( 'The last scan, run by %1$s, checked %2$s of %3$s posts. The rest are posts that user cannot edit.', 'block-doctor' ),
+			$name,
+			number_format_i18n( max( 0, $done - $skipped ) ),
+			number_format_i18n( $done )
+		);
 	}
 
 	/**
@@ -258,6 +314,58 @@ final class SiteHealth implements Service {
 		$result['label']       = sprintf( _n( '%s block is frozen as HTML although its plugin is on', '%s blocks are frozen as HTML although their plugin is on', $blocks, 'block-doctor' ), number_format_i18n( $blocks ) );
 		$result['description'] = '<p>' . esc_html__( 'They show what they showed when they were kept, and no longer follow the plugin. Put the blocks back to get the live blocks again.', 'block-doctor' ) . '</p><ul>' . implode( '', $items ) . '</ul>';
 		$result['actions']     = sprintf( '<p><a href="%s">%s</a></p>', esc_url( admin_url( 'plugins.php' ) ), esc_html__( 'Open the Plugins screen to put them back', 'block-doctor' ) );
+
+		return $result;
+	}
+
+	/**
+	 * Posts left with a broken block after a plugin or theme was updated.
+	 *
+	 * @return array
+	 */
+	public function run_updates(): array {
+		$result = array(
+			'label'       => __( 'No update has left posts with a broken block', 'block-doctor' ),
+			'status'      => 'good',
+			'badge'       => array(
+				'label' => __( 'Content', 'block-doctor' ),
+				'color' => 'blue',
+			),
+			'description' => '<p>' . esc_html__( 'After a plugin or theme that provides blocks is updated, Block Doctor checks the posts that use them on the server.', 'block-doctor' ) . '</p>',
+			'actions'     => '',
+			'test'        => 'block_doctor_updates',
+		);
+
+		$pending = $this->updates ? $this->updates->pending() : array();
+		if ( ! $pending ) {
+			return $result;
+		}
+
+		$items = array();
+		$posts = 0;
+		foreach ( $pending as $key => $entry ) {
+			$posts  += count( $entry['broken'] );
+			$items[] = sprintf(
+				'<li>%s</li>',
+				esc_html(
+					sprintf(
+						/* translators: 1: plugin or theme name, 2: old version, 3: new version, 4: number of posts. */
+						_n( '%1$s %2$s to %3$s: %4$s post', '%1$s %2$s to %3$s: %4$s posts', count( $entry['broken'] ), 'block-doctor' ),
+						'' !== $entry['name'] ? $entry['name'] : $key,
+						$entry['from'],
+						$entry['to'],
+						number_format_i18n( count( $entry['broken'] ) )
+					)
+				)
+			);
+		}
+
+		$result['status']         = 'recommended';
+		$result['badge']['color'] = 'orange';
+		/* translators: %s: number of posts. */
+		$result['label']       = sprintf( _n( '%s post has a broken block since an update', '%s posts have a broken block since an update', $posts, 'block-doctor' ), number_format_i18n( $posts ) );
+		$result['description'] = '<p>' . esc_html__( 'These posts had no broken block before the plugin or theme was updated. A browser scan also finds invalid blocks, which only the editor can tell.', 'block-doctor' ) . '</p><ul>' . implode( '', $items ) . '</ul>';
+		$result['actions']     = sprintf( '<p><a href="%s">%s</a></p>', esc_url( Page::url() ), esc_html__( 'Open Block Doctor', 'block-doctor' ) );
 
 		return $result;
 	}

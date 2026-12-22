@@ -31,18 +31,19 @@ After a migration, a block plugin update or a plugin removal, posts open with "T
 
 ## Features
 
-- Whole-site scan in the browser with the block editor's own validation, 20 posts at a time, with pause, resume after a reload, and how long is left
-- Finds invalid blocks, unregistered block types, classic content, outdated markup, emptied posts, and references to deleted synced patterns, menus and media
-- Every post type that uses the block editor, plus synced patterns, templates and template parts saved in the database, and blocks other plugins register
-- Bulk fixes with a diff per post first: recover invalid blocks like Attempt Block Recovery, or keep them as Custom HTML per block type, convert classic content, save outdated blocks again
-- Only broken blocks change: every other byte of the post stays as it was
+- **Whole-site scan** in the browser with the block editor's own validation, 20 posts at a time, with pause, resume after a reload, and how long is left
+- **Finds** invalid blocks, unregistered block types, classic content, outdated markup, emptied posts, and references to deleted synced patterns, menus and media
+- **Every post type** that uses the block editor, plus synced patterns, templates and template parts saved in the database, and blocks other plugins register
+- **Bulk fixes** with a diff per post first: recover invalid blocks like Attempt Block Recovery, or keep them as Custom HTML per block type, convert classic content, save outdated blocks again
+- **Only broken blocks change**: every other byte of the post stays as it was
 - **Undo batch** restores every post from the revision saved before its fix, and skips posts edited since
 - **Block usage**: every block type on the site, who provides it (WordPress, a plugin, a theme or unknown), how many posts use it, how often and where in each post, with search, filters and a CSV download
-- A warning before you switch a plugin off: Deactivate and Delete on the Plugins screen show "Its 3 block types are used in 212 posts" with the most affected posts and a link to the full list, then Continue or Cancel. A notice and a Site Health test follow when blocks are left behind
-- Keep what a plugin's dynamic blocks show: before you switch the plugin off, each of its dynamic blocks is saved as the HTML it shows today, with a revision, an Undo batch, and **Put the blocks back** after. Blocks that depend on the visitor (forms, carts, security tokens, user-specific output) are refused and listed
-- Convert one block type to another: map an old plugin's block to a dynamic block such as Query Loop or Latest Posts across every post you can edit, with rules for renaming, setting and dropping attributes, a before and after preview, a revision first, and one batch that Undo batch undoes
-- A Hidden view in the report for blocks hidden with block visibility: hidden on every screen, or hidden with CSS on some screens while the text still ships in the HTML
-- CSV download, a dashboard widget, a Site Health check, WP-CLI, abilities for AI agents, and PHP and JavaScript hooks for every default and event
+- **A warning before you switch a plugin off**: Deactivate and Delete on the Plugins screen show "Its 3 block types are used in 212 posts" with the most affected posts and a link to the full list, then Continue or Cancel. A notice and a Site Health test follow when blocks are left behind
+- **A check after every update**: when a plugin or theme that provides blocks is updated, the posts that use its blocks are checked in the background, and the ones that now have a broken block are named in a notice, in Site Health and on WP-CLI
+- **Keep what a plugin's dynamic blocks show**: before you switch the plugin off, each of its dynamic blocks is saved as the HTML it shows today, with a revision, an Undo batch, and **Put the blocks back** after. Blocks that depend on the visitor (forms, carts, security tokens, user-specific output) are refused and listed
+- **Convert one block type to another**: map an old plugin's block to a dynamic block such as Query Loop or Latest Posts across every post you can edit, with rules for renaming, setting and dropping attributes, a before and after preview, a revision first, and one batch that Undo batch undoes
+- **A Hidden view** in the report for blocks hidden with block visibility: hidden on every screen, or hidden with CSS on some screens while the text still ships in the HTML
+- **CSV download**, a **dashboard widget**, a **Site Health** check, **WP-CLI**, **abilities** for AI agents, and PHP and JavaScript hooks for every default and event
 
 ## Install
 
@@ -160,12 +161,12 @@ Small plugins that each fill one gap in WordPress, all free with no pro version.
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-license-tracker/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle License Tracker](https://github.com/aryanjasala/axle-license-tracker) | See which premium plugins are licensed, which lapsed and stopped getting updates, and what renews when |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-review/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Review](https://github.com/aryanjasala/axle-review) | Share drafts through private links, collect outside feedback as block Notes, and know when an approval is out of date |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-runtime-doctor/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Runtime Doctor](https://github.com/aryanjasala/axle-runtime-doctor) | Check OPcache coverage, the object cache, PHP support and limits, cron and more, with the fix for your host |
+| <img src="https://raw.githubusercontent.com/aryanjasala/axle-sessions/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Sessions](https://github.com/aryanjasala/axle-sessions) | See every device signed in, sign out one, and limit sessions per role |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-smoke-test/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Smoke Test](https://github.com/aryanjasala/axle-smoke-test) | Check key pages after every update or deploy, see what broke and roll it back |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-trash/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Trash](https://github.com/aryanjasala/axle-trash) | Everything WordPress deletes for good goes to a trash first, and comes back with its original ID |
 | <img src="https://raw.githubusercontent.com/aryanjasala/block-theme-ops/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Block Theme Ops](https://github.com/aryanjasala/block-theme-ops) | Find Site Editor changes that override your theme files, merge a theme update into them, reset them, send them to Git, move them to another site or lock them |
 | <img src="https://raw.githubusercontent.com/aryanjasala/role-right-sizer/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Role Right-Sizer](https://github.com/aryanjasala/role-right-sizer) | Recommends the smallest role each user needs, from what they actually do |
 | <img src="https://raw.githubusercontent.com/aryanjasala/update-rehearsal/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Update Rehearsal](https://github.com/aryanjasala/update-rehearsal) | Try plugin, theme, core and PHP updates, a new plugin, or life without one, on a disposable copy of your site in WordPress Playground first |
-| <img src="https://raw.githubusercontent.com/aryanjasala/axle-sessions/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Sessions](https://github.com/aryanjasala/axle-sessions) | See every device signed in, sign out one, and limit sessions per role |
 
 ## License
 
