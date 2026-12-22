@@ -681,5 +681,54 @@
 		return { unit: 'minute', count: 1 };
 	}
 
-	return { TEXT, sprintf, excerpt, blockExcerpt, tokenize, stripDelimiters, htmlBlock, validationMessage, isOutdated, analyse, scan, scanPost, repair, diffableLines, diffLines, formatDuration, spanOf };
+	/**
+	 * Lines of `name=value` into pairs. A line with no `=` or an empty name is skipped.
+	 *
+	 * @param {string}  text    One pair per line.
+	 * @param {boolean} decode  Read each value as JSON when it parses (`true`, `3`, `"x"`), else keep the text.
+	 * @return {Object} Name to value.
+	 */
+	function pairLines( text, decode ) {
+		const out = {};
+		String( text || '' )
+			.split( /\r?\n/ )
+			.forEach( ( line ) => {
+				const at = line.indexOf( '=' );
+				const name = at < 0 ? '' : line.slice( 0, at ).trim();
+				const value = at < 0 ? '' : line.slice( at + 1 ).trim();
+				if ( ! name || ( ! decode && ! value ) ) {
+					return;
+				}
+				let parsed = value;
+				if ( decode ) {
+					try {
+						parsed = JSON.parse( value );
+					} catch ( ignore ) {}
+				}
+				out[ name ] = parsed;
+			} );
+		return out;
+	}
+
+	/**
+	 * The conversion rule the REST route takes, from the form fields.
+	 *
+	 * @param {Object} form The fields: from, to, rename, set, drop (comma list), keepHtml.
+	 * @return {Object} Rule with from, to, rename, set, drop and keep_html.
+	 */
+	function buildRule( form ) {
+		return {
+			from: String( form.from || '' ).trim(),
+			to: String( form.to || '' ).trim(),
+			rename: pairLines( form.rename, false ),
+			set: pairLines( form.set, true ),
+			drop: String( form.drop || '' )
+				.split( ',' )
+				.map( ( name ) => name.trim() )
+				.filter( Boolean ),
+			keep_html: !! form.keepHtml,
+		};
+	}
+
+	return { TEXT, pairLines, buildRule, sprintf, excerpt, blockExcerpt, tokenize, stripDelimiters, htmlBlock, validationMessage, isOutdated, analyse, scan, scanPost, repair, diffableLines, diffLines, formatDuration, spanOf };
 } );
