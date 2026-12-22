@@ -79,7 +79,7 @@ final class UsageScreenTest extends PluginTestCase {
 	private function abilities(): Abilities {
 		$p = $this->plugin();
 
-		return new Abilities( $p['config'], $p['posts'], $p['issues'], $p['scanner'], $p['fixer'], $p['report'], $p['usage'], $p['providers'] );
+		return new Abilities( $p['config'], $p['issues'], $p['report'], $p['usage'], $p['providers'] );
 	}
 
 	public function test_the_usage_route_lists_block_types_with_providers_and_stats(): void {
@@ -153,7 +153,7 @@ final class UsageScreenTest extends PluginTestCase {
 		$this->assertSame( 2, $ability['total'] );
 	}
 
-	public function test_the_usage_abilities_have_the_right_annotations_and_run(): void {
+	public function test_the_usage_ability_is_read_only_and_lists_what_the_user_may_edit(): void {
 		$abilities = array();
 		Functions\when( 'wp_register_ability' )->alias(
 			static function ( $name, $args ) use ( &$abilities ) {
@@ -165,7 +165,7 @@ final class UsageScreenTest extends PluginTestCase {
 		$object->register_abilities();
 
 		$this->assertTrue( $abilities['block-doctor/get-block-usage']['meta']['annotations']['readonly'] );
-		$this->assertSame( array( 'readonly' => false, 'destructive' => false, 'idempotent' => true ), $abilities['block-doctor/run-usage-index']['meta']['annotations'] );
+		$this->assertArrayNotHasKey( 'block-doctor/run-usage-index', $abilities );
 
 		$list = $object->get_block_usage( array( 'filter' => 'unused' ) );
 		$this->assertTrue( $list['ready'] );
@@ -175,10 +175,6 @@ final class UsageScreenTest extends PluginTestCase {
 		$posts           = $object->get_block_usage( array( 'block' => 'core/image' ) );
 		$this->assertSame( array( 5, 6 ), array_column( $posts['posts'], 'id' ) );
 		$this->assertSame( array( array( 0 ), array( 1, 0 ) ), $posts['posts'][0]['positions'] );
-
-		\WP_Query::$queue = array( array( 'posts' => array() ) );
-		$run              = $object->run_usage_index();
-		$this->assertSame( array( true, 'done' ), array( $run['ready'], $run['status'] ) );
 	}
 
 	public function test_the_plugin_row_links_to_the_screen_and_the_tab_comes_from_the_address(): void {

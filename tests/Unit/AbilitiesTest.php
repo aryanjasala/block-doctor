@@ -41,7 +41,7 @@ final class AbilitiesTest extends PluginTestCase {
 	 */
 	private function abilities(): Abilities {
 		$plugin    = $this->plugin();
-		$abilities = new Abilities( $plugin['config'], $plugin['posts'], $plugin['issues'], $plugin['scanner'], $plugin['fixer'], $plugin['report'], $plugin['usage'], $plugin['providers'] );
+		$abilities = new Abilities( $plugin['config'], $plugin['issues'], $plugin['report'], $plugin['usage'], $plugin['providers'] );
 		$abilities->register();
 		$abilities->register_category();
 		$abilities->register_abilities();
@@ -49,29 +49,20 @@ final class AbilitiesTest extends PluginTestCase {
 		return $abilities;
 	}
 
-	public function test_eight_public_abilities_with_the_right_annotations(): void {
+	public function test_only_read_only_public_abilities_are_registered(): void {
 		$abilities = $this->abilities();
 
 		$this->assertNotFalse( has_action( 'wp_abilities_api_init', array( $abilities, 'register_abilities' ) ) );
-		$this->assertSame( array( 'block-doctor/get-scan-summary', 'block-doctor/list-issues', 'block-doctor/run-server-scan', 'block-doctor/get-block-usage', 'block-doctor/run-usage-index', 'block-doctor/undo-batch', 'block-doctor/keep-blocks', 'block-doctor/put-blocks-back' ), array_keys( $this->abilities ) );
+		$this->assertSame( array( 'block-doctor/get-scan-summary', 'block-doctor/list-issues', 'block-doctor/get-block-usage' ), array_keys( $this->abilities ) );
 
-		$annotations = array_map(
-			static function ( $ability ) {
-				return $ability['meta']['annotations'];
-			},
-			$this->abilities
-		);
-		$this->assertTrue( $annotations['block-doctor/get-scan-summary']['readonly'] );
-		$this->assertTrue( $annotations['block-doctor/list-issues']['readonly'] );
-		$this->assertSame( array( 'readonly' => false, 'destructive' => false, 'idempotent' => true ), $annotations['block-doctor/run-server-scan'] );
-		$this->assertSame( array( 'readonly' => false, 'destructive' => true, 'idempotent' => true ), $annotations['block-doctor/undo-batch'] );
-		$this->assertSame( array( 'readonly' => false, 'destructive' => true, 'idempotent' => true ), $annotations['block-doctor/keep-blocks'] );
-		$this->assertSame( array( 'readonly' => false, 'destructive' => true, 'idempotent' => true ), $annotations['block-doctor/put-blocks-back'] );
-
-		foreach ( $this->abilities as $ability ) {
+		foreach ( $this->abilities as $name => $ability ) {
+			$this->assertTrue( $ability['meta']['annotations']['readonly'], $name );
 			$this->assertTrue( $ability['meta']['public'] );
 			$this->assertTrue( $ability['meta']['mcp']['public'] );
 			$this->assertTrue( $ability['meta']['show_in_rest'] );
+		}
+		foreach ( array( 'run-server-scan', 'run-usage-index', 'undo-batch', 'keep-blocks', 'put-blocks-back' ) as $removed ) {
+			$this->assertArrayNotHasKey( 'block-doctor/' . $removed, $this->abilities );
 		}
 		$this->assertArrayNotHasKey( 'input_schema', $this->abilities['block-doctor/get-scan-summary'], 'no input' );
 		$this->assertContains( 'missing-media', $this->abilities['block-doctor/list-issues']['input_schema']['properties']['kind']['enum'] );
@@ -85,13 +76,11 @@ final class AbilitiesTest extends PluginTestCase {
 		$this->assertFalse( $abilities->can_use() );
 	}
 
-	public function test_an_agent_scans_one_post_lists_the_issues_and_reads_the_summary(): void {
+	public function test_an_agent_lists_the_issues_and_reads_the_summary(): void {
 		$abilities = $this->abilities();
+		$plugin    = $this->plugin();
 		$post      = $this->add_post( 'classic', array( 'ID' => 5 ) );
-
-		$scan = $abilities->run_server_scan( array( 'post_id' => 5 ) );
-		$this->assertSame( array( 'classic' ), array_column( $scan['issues'], 'kind' ) );
-		$this->assertArrayNotHasKey( 'cursor', $scan['state'] );
+		$plugin['scanner']->scan_post( $post );
 
 		$list = $abilities->list_issues( array( 'kind' => 'classic' ) );
 		$this->assertSame( 1, $list['total'] );
@@ -105,32 +94,6 @@ final class AbilitiesTest extends PluginTestCase {
 		$this->assertArrayNotHasKey( 'cursor', $summary['browser'] );
 
 		$this->forbidden = array( 5 );
-		$this->assertInstanceOf( \WP_Error::class, $abilities->run_server_scan( array( 'post_id' => 5 ) ) );
-	}
-
-	public function test_a_whole_site_server_scan_starts_in_the_background(): void {
-		$abilities = $this->abilities();
-		$posts     = array();
-		for ( $i = 0; $i < 20; $i++ ) {
-			$posts[] = $this->add_post( 'classic' );
-		}
-		\WP_Query::$queue = array( array( 'posts' => $posts ) );
-
-		$result = $abilities->run_server_scan( array() );
-
-		$this->assertSame( 'running', $result['state']['status'] );
-		$this->assertSame( 20, $result['state']['done'] );
-		$this->assertSame( array( 'block_doctor_server_scan' ), $this->scheduled );
-		$this->assertInstanceOf( \WP_Error::class, $abilities->run_server_scan( array( 'post_type' => 'attachment' ) ) );
-	}
-
-	public function test_undo_batch_through_the_ability(): void {
-		$abilities = $this->abilities();
-		$this->assertSame( 'block_doctor_batch', $abilities->undo_batch( array( 'batch_id' => 9 ) )->get_error_code() );
-
-		$plugin = $this->plugin();
-		$batch  = $plugin['batches']->create( array( 'invalid' ) );
-		$result = $abilities->undo_batch( array( 'batch_id' => $batch['id'] ) );
-		$this->assertEquals( array( 'batch_id' => $batch['id'], 'undone' => true, 'restored' => array(), 'skipped' => (object) array(), 'remaining' => 0 ), $result );
+		$this->assertSame( 0, $abilities->list_issues( array( 'kind' => 'classic' ) )['total'], 'a post the user cannot edit is not listed' );
 	}
 }
