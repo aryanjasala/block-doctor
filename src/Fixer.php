@@ -284,22 +284,29 @@ final class Fixer {
 			return 'edited';
 		}
 
+		// Only the content goes back: the revision also holds the title and excerpt, which others may have changed since.
+		$content = null;
 		if ( isset( $data['content'] ) ) {
-			$result = wp_update_post(
-				array(
-					'ID'           => $post->ID,
-					'post_content' => wp_slash( (string) $data['content'] ),
-				),
-				true
-			);
-			if ( is_wp_error( $result ) ) {
-				return 'revision';
-			}
+			$content = (string) $data['content'];
 		} else {
 			$revision_id = (int) $data['before'];
-			if ( ! wp_get_post_revision( $revision_id ) || ! wp_restore_post_revision( $revision_id ) ) {
-				return 'revision';
+			$revision    = wp_get_post_revision( $revision_id );
+			if ( $revision ) {
+				$content = (string) $revision->post_content;
 			}
+		}
+		if ( null === $content ) {
+			return 'revision';
+		}
+		$result = wp_update_post(
+			array(
+				'ID'           => $post->ID,
+				'post_content' => wp_slash( $content ),
+			),
+			true
+		);
+		if ( is_wp_error( $result ) ) {
+			return 'revision';
 		}
 
 		$restored = get_post( $post->ID );

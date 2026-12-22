@@ -195,6 +195,20 @@ final class FixerTest extends PluginTestCase {
 		$this->assertSame( 'block_doctor_batch', $plugin['fixer']->undo( 404 )->get_error_code() );
 	}
 
+	public function test_undo_from_a_revision_writes_only_the_content_back(): void {
+		$plugin = $this->plugin();
+		$this->add_post( 'old', array( 'ID' => 7 ) );
+		$batch = $plugin['batches']->create( array( 'invalid' ) );
+		$plugin['fixer']->fix( 7, $batch['id'], 'new', md5( 'old' ) );
+		$this->posts[7]->post_title = 'Retitled by another plugin';
+
+		$plugin['fixer']->undo( $batch['id'] );
+
+		$this->assertSame( 'old', $this->posts[7]->post_content );
+		$this->assertSame( 'Retitled by another plugin', $this->posts[7]->post_title, 'the title is not rolled back' );
+		$this->assertSame( array( 'ID', 'post_content' ), array_keys( end( $this->updates ) ) );
+	}
+
 	public function test_undo_skips_posts_the_user_cannot_edit_or_has_nothing_for(): void {
 		$plugin = $this->plugin();
 		$this->add_post( 'old', array( 'ID' => 7 ) );
