@@ -89,7 +89,7 @@ Kept blocks are frozen: they show what they showed then and no longer follow the
 
 ### Preview a plugin removal
 
-The step on the Plugins screen says how many posts use a plugin's blocks. **Preview** shows what they would look like. For the posts that use the blocks most, Block Doctor renders the blocks twice in the post's own context: as they are, and with the plugin's or theme's block types unregistered for the length of the render, which is what switching it off does to the front end. Dynamic blocks show nothing without the plugin; static blocks keep their saved HTML.
+The step on the Plugins screen says how many posts use a plugin's blocks. **Preview without it** shows what they would look like, and lists each post as same, changes or loses text, with its text before and after. For the posts that use the blocks most, Block Doctor renders the blocks twice in the post's own context: as they are, and with the plugin's or theme's block types unregistered for the length of the render, which is what switching it off does to the front end. Dynamic blocks show nothing without the plugin; static blocks keep their saved HTML.
 
 Each post is `same`, `changed` (other markup or text) or `lost` (text that was there is gone). Only posts the person may edit (`edit_post`) are rendered, and only a sample, the most used first (`block_doctor_preview_posts`, default 10), so a big site stays fast. Nothing is saved, and every block type is registered again afterwards. The text shown is plain text, cut to 200 characters. Blocks render as the person running the preview, not as a visitor. Run `wp block-doctor preview <plugin> --user=<admin>` or call `GET /preview?provider=`.
 

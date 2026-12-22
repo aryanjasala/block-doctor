@@ -50,7 +50,7 @@ Deactivate or Delete a plugin that provides blocks, and Block Doctor shows a ste
 
 = Preview a plugin removal =
 
-Before you switch a plugin off, `wp block-doctor preview acme-events --user=admin` renders the posts that use its blocks twice, as they are and with the plugin's blocks left out, and says which posts lose text. It renders a sample (the most used first), only posts you can edit, and saves nothing.
+Before you switch a plugin off, choose Preview without it in the step on the Plugins screen, or run `wp block-doctor preview acme-events --user=admin`. It renders the posts that use its blocks twice, as they are and with the plugin's blocks left out, and says which posts lose text. It renders a sample (the most used first), only posts you can edit, and saves nothing.
 
 = Convert one block type to another =
 
