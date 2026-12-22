@@ -211,6 +211,17 @@ final class AdminTest extends PluginTestCase {
 		$this->assertSame( '1 post has invalid or broken blocks', $result['label'] );
 	}
 
+	public function test_site_health_says_when_the_last_scan_could_not_check_every_post(): void {
+		Functions\when( 'get_userdata' )->justReturn( (object) array( 'display_name' => 'Edie Editor' ) );
+		$health = new SiteHealth( $this->plugin()['report'], $this->plugin()['usage'], $this->plugin()['deactivation'] );
+		$this->options[ Scanner::BROWSER ] = array( 'status' => 'done', 'finished' => 1700000000, 'done' => 10, 'skipped' => 4, 'user' => 7 );
+
+		$result = $health->run();
+
+		$this->assertSame( array( 'recommended', 'The last scan did not cover every post' ), array( $result['status'], $result['label'] ) );
+		$this->assertStringContainsString( 'run by Edie Editor, checked 6 of 10 posts', $result['description'] );
+	}
+
 	public function test_the_hooks_are_registered(): void {
 		$plugin = $this->plugin();
 		$widget = new Dashboard( $plugin['config'], $plugin['report'] );

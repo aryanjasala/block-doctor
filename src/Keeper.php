@@ -85,6 +85,13 @@ final class Keeper implements Service {
 	private Fixer $fixer;
 
 	/**
+	 * The block usage index, which says which posts use a block.
+	 *
+	 * @var Usage
+	 */
+	private Usage $usage;
+
+	/**
 	 * Sets up the keeper.
 	 *
 	 * @param Config    $config    Defaults and limits.
@@ -92,13 +99,15 @@ final class Keeper implements Service {
 	 * @param Providers $providers Where each block type comes from.
 	 * @param Batches   $batches   Fix batches.
 	 * @param Fixer     $fixer     Saves content with a revision first.
+	 * @param Usage     $usage     The block usage index.
 	 */
-	public function __construct( Config $config, Posts $posts, Providers $providers, Batches $batches, Fixer $fixer ) {
+	public function __construct( Config $config, Posts $posts, Providers $providers, Batches $batches, Fixer $fixer, Usage $usage ) {
 		$this->config    = $config;
 		$this->posts     = $posts;
 		$this->providers = $providers;
 		$this->batches   = $batches;
 		$this->fixer     = $fixer;
+		$this->usage     = $usage;
 	}
 
 	/**
@@ -838,17 +847,7 @@ final class Keeper implements Service {
 	 * @return int[]
 	 */
 	private function post_ids( array $names, int $after, int $limit ): array {
-		global $wpdb;
-
-		$keys = array_values( array_unique( array_map( array( Usage::class, 'meta_key' ), $names ) ) );
-		if ( ! $keys ) {
-			return array();
-		}
-		$in     = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		$params = array_merge( $keys, array( $after, $limit > 0 ? $limit : 1000000 ) );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The IN list is made of placeholders only; the cursor changes with every call.
-		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ({$in}) AND post_id > %d ORDER BY post_id ASC LIMIT %d", $params ) ) );
+		return $this->usage->post_ids_using( $names, $after, $limit );
 	}
 
 	/**

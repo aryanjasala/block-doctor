@@ -48,7 +48,7 @@ The **Block usage** tab on Tools > Block Doctor lists every block type the site 
 
 ### The index
 
-The counts come from an index kept on the server. For each post and block type there is one post meta row, `_block_doctor_use_<block name>`, holding how many times the post uses the block (blocks inside other blocks count too). The meta key is indexed, so counting a block type or listing its posts is one indexed query.
+The counts come from an index kept on the server. Each post has one post meta row, `_block_doctor_usage`, holding a small JSON map of block name to how many times the post uses it (blocks inside other blocks count too). A site with 100,000 posts holds 100,000 rows, however many block types it uses. Totals are counted by reading those rows in batches of 2,000 (`block_doctor_usage_read_size`) and are kept for an hour (`block_doctor_usage_cache_time`), or until a post is saved or deleted. Sites that ran an older version rebuild the index once, and the old one-row-per-block-type rows are removed as each post is indexed again.
 
 - It covers what the scans cover: the post types and statuses from `block_doctor_post_types` and `block_doctor_post_statuses`, so synced patterns, templates and template parts saved in the database too.
 - It builds itself in the background with WP-Cron the first time someone who may use Block Doctor opens the Dashboard, Plugins, Themes or Block Doctor screen (`block_doctor_usage_auto_index`), in batches in ID order. **Count now** on the tab, `wp block-doctor usage --reindex` and the `run-usage-index` ability build it too. A build can stop and carry on from its last post ID.
@@ -106,6 +106,8 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_cron_time_limit` | filter | `( int $seconds )`. How long one WP-Cron run of the background server scan keeps going. Default 20, from 5 to 120 |
 | `block_doctor_date_format` | filter | `( string $format )`. PHP date format for dates on the screen and in messages. Default the site's date format and time format from Settings > General, in the site's time zone. Anything but a non-empty string falls back to the default |
 | `block_doctor_usage_auto_index` | filter | `( bool $auto )`. Whether the block usage index builds itself with WP-Cron the first time it is needed. Default true |
+| `block_doctor_usage_read_size` | filter | `( int $size )`. Usage index rows read per query while block usage is totalled. Default 2000, from 100 to 10000 |
+| `block_doctor_usage_cache_time` | filter | `( int $seconds )`. How long block usage totals are kept before they are counted again. Any change to the index drops them sooner. Default one hour, from 60 seconds to one day |
 | `block_doctor_usage_per_page` | filter | `( int $per_page )`. Block types or posts per page on the Block usage tab. Default 20, from 1 to 100 |
 | `block_doctor_usage_positions` | filter | `( int $limit )`. Positions of one block type listed for each post. Default 10, from 1 to 100 |
 | `block_doctor_block_provider` | filter | `( array $provider, string $name )`. The plugin or theme a block type is attributed to: `type` (core, plugin, mu-plugin, theme or unknown), `slug`, `name` and `basename` (plugin file, empty for themes) |
@@ -279,7 +281,9 @@ $plugin->fixer()->undo( 3 );                      // undo batch 3
 | `_block_doctor_kept` post meta | Marker => the original markup of each dynamic block kept as Custom HTML in this post, until it is put back |
 | `block_doctor_keep` option | Per plugin: progress of the keep run, what was kept, the refused blocks, and the batches to put back |
 | `block_doctor_js_blocks` option | Block types the browser registered at the last browser scan |
-| `_block_doctor_use_<block name>` post meta | How many times the post uses that block type. One row per post and block type, in the block usage index |
+| `_block_doctor_usage` post meta | A JSON map of block name to how many times the post uses it. One row per post, in the block usage index |
+| `block_doctor_usage_totals` option | Block usage totals, kept for an hour or until the index changes |
+| `block_doctor_usage_format` option | Which format the index is in, so an index from an older version is rebuilt once |
 | `block_doctor_usage_scan` option | Progress of the last block usage index build |
 | `block_doctor_providers` option | Plugin or theme found for each registered block type, remembered so it is still known after the plugin is off |
 | `block_doctor_js_sources` option | Plugin or theme of blocks registered only in JavaScript, from the browser scan |

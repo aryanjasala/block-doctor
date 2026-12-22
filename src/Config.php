@@ -213,6 +213,34 @@ final class Config {
 	}
 
 	/**
+	 * Index rows read per query when block usage is totalled.
+	 *
+	 * @return int
+	 */
+	public function usage_read_size(): int {
+		/**
+		 * Filters how many usage index rows one query reads while block usage is totalled.
+		 *
+		 * @param int $size Default 2000, from 100 to 10000.
+		 */
+		return max( 100, min( 10000, (int) apply_filters( 'block_doctor_usage_read_size', 2000 ) ) );
+	}
+
+	/**
+	 * Seconds block usage totals are kept before they are counted again.
+	 *
+	 * @return int
+	 */
+	public function usage_cache_time(): int {
+		/**
+		 * Filters how long block usage totals are kept. Any change to the index drops them sooner.
+		 *
+		 * @param int $seconds Default one hour, from 60 seconds to one day.
+		 */
+		return max( 60, min( DAY_IN_SECONDS, (int) apply_filters( 'block_doctor_usage_cache_time', HOUR_IN_SECONDS ) ) );
+	}
+
+	/**
 	 * Whether the block usage index builds itself in the background the first time an editor opens the admin.
 	 *
 	 * @return bool
