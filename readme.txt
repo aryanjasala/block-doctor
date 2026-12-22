@@ -52,6 +52,14 @@ Deactivate or Delete a plugin that provides blocks, and Block Doctor shows a ste
 
 Before you switch a plugin off, `wp block-doctor preview acme-events --user=admin` renders the posts that use its blocks twice, as they are and with the plugin's blocks left out, and says which posts lose text. It renders a sample (the most used first), only posts you can edit, and saves nothing.
 
+= Convert one block type to another =
+
+You replace an old plugin's list block with core's Latest Posts and 300 posts use the old one. Run `wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts","rename":{"count":"postsToShow"}}'` to preview, add `--apply` to save. The target must be a dynamic block, or the rule says `keep_html` when the markup is the same. Each post gets a revision first, only posts you can edit change, and one batch undoes the whole run.
+
+= After a plugin updates =
+
+Block Doctor remembers the version of every plugin and theme that provides blocks. When one changes, it re-checks only the posts that use that plugin's blocks, once a day or when you ask with `wp block-doctor updates --check`. If an update left posts with unregistered or broken blocks, a dismissible notice on the Plugins screen and a Site Health check name the plugin and link to the posts, ready for the fix preview.
+
 = Keep what a plugin's dynamic blocks show =
 
 A dynamic block has no saved HTML: the plugin's code draws it every time the page loads. Switch the plugin off and the block shows nothing, and no tool can convert it afterwards. So the step says how many of the plugin's block types in use are dynamic, and, while the plugin is on, offers **Keep what they show, then deactivate**. Each dynamic block is rendered in its own post and saved as a Custom HTML block, with a revision first and one batch that Undo batch undoes. Blocks that show different things to different visitors (forms, carts, security tokens, anything that changes for a logged-in user) are refused, left as they are and listed with the reason. Posts you cannot edit are never touched. Turn the plugin back on and a notice offers **Put the blocks back**: the exact original block markup returns, and edits made since stay.

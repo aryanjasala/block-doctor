@@ -153,6 +153,10 @@ final class Abilities implements Service {
 				'started'   => array( 'type' => 'integer' ),
 				'finished'  => array( 'type' => 'integer' ),
 				'done'      => array( 'type' => 'integer' ),
+				'skipped'   => array(
+					'type'        => 'integer',
+					'description' => __( 'Posts the scanning user could not edit, so they were not checked.', 'block-doctor' ),
+				),
 				'total'     => array( 'type' => 'integer' ),
 				'found'     => array( 'type' => 'integer' ),
 				'post_type' => array( 'type' => 'string' ),

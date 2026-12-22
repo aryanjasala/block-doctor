@@ -82,7 +82,7 @@ final class UsageTest extends PluginTestCase {
 		$this->assertSame( array(), Usage::count_blocks( '<p>No blocks here</p>' ) );
 	}
 
-	public function test_a_saved_post_gets_one_meta_row_for_each_block_type_and_loses_the_ones_it_stopped_using(): void {
+	public function test_a_saved_post_gets_one_meta_row_with_its_blocks_and_loses_the_old_per_block_rows(): void {
 		$usage = $this->plugin()['usage'];
 		$post  = $this->add_post( self::content( 'core/image core/image acme/slider' ), array( 'ID' => 7 ) );
 		$this->meta[7][ Usage::PREFIX . 'acme/gallery' ] = 4;
@@ -92,19 +92,18 @@ final class UsageTest extends PluginTestCase {
 		$counts = $usage->index_post( $post );
 
 		$this->assertSame( array( 'core/image' => 2, 'acme/slider' => 1 ), $counts );
-		$this->assertSame( 2, $this->meta[7][ Usage::PREFIX . 'core/image' ] );
-		$this->assertSame( 1, $this->meta[7][ Usage::PREFIX . 'acme/slider' ] );
-		$this->assertArrayNotHasKey( Usage::PREFIX . 'acme/gallery', $this->meta[7] );
+		$this->assertSame( '{"core/image":2,"acme/slider":1}', $this->meta[7][ Usage::META ] );
+		$this->assertArrayNotHasKey( Usage::PREFIX . 'acme/gallery', $this->meta[7], 'a row an older version wrote is removed' );
 		$this->assertSame( 'kept', $this->meta[7]['_other'] );
 	}
 
 	public function test_a_post_block_doctor_does_not_scan_is_dropped_from_the_index(): void {
 		$usage = $this->plugin()['usage'];
 		$post  = $this->add_post( self::content( 'core/image' ), array( 'ID' => 8, 'post_status' => 'trash' ) );
-		$this->meta[8][ Usage::PREFIX . 'core/image' ] = 1;
+		$this->meta[8][ Usage::META ] = '{"core/image":1}';
 
 		$this->assertSame( array(), $usage->index_post( $post ) );
-		$this->assertArrayNotHasKey( Usage::PREFIX . 'core/image', $this->meta[8] );
+		$this->assertArrayNotHasKey( Usage::META, $this->meta[8] );
 
 		// A post that never had a row costs nothing and fires nothing.
 		Actions\expectDone( 'block_doctor_post_indexed' )->never();
@@ -120,14 +119,14 @@ final class UsageTest extends PluginTestCase {
 
 		$post = $this->add_post( self::content( 'core/cover' ), array( 'ID' => 10 ) );
 		$usage->on_save( 10, $post );
-		$this->assertSame( 1, $this->meta[10][ Usage::PREFIX . 'core/cover' ] );
+		$this->assertSame( '{"core/cover":1}', $this->meta[10][ Usage::META ] );
 
 		$revision = $this->add_post( self::content( 'core/video' ), array( 'ID' => 11, 'post_type' => 'revision', 'post_status' => 'inherit' ) );
 		$usage->on_save( 11, $revision );
 		$this->assertArrayNotHasKey( 11, $this->meta );
 
 		$usage->forget( 10 );
-		$this->assertArrayNotHasKey( Usage::PREFIX . 'core/cover', $this->meta[10] );
+		$this->assertArrayNotHasKey( Usage::META, $this->meta[10] );
 	}
 
 	public function test_the_index_is_built_in_batches_from_the_last_id_and_fires_the_actions(): void {
@@ -153,7 +152,7 @@ final class UsageTest extends PluginTestCase {
 		$state = $usage->step();
 		$this->assertSame( array( 'done', 5, 3 ), array( $state['status'], $state['cursor'], $state['done'] ) );
 		$this->assertTrue( $usage->ready() );
-		$this->assertSame( 1, $this->meta[3][ Usage::PREFIX . 'core/image' ] );
+		$this->assertSame( '{"core/image":1}', $this->meta[3][ Usage::META ] );
 		$this->assertSame( 4, \WP_Query::$made[1]['block_doctor_after'] );
 	}
 
@@ -186,10 +185,12 @@ final class UsageTest extends PluginTestCase {
 	public function test_block_types_are_merged_with_the_registered_ones_filtered_and_sorted(): void {
 		\WP_Block_Type_Registry::$names = array( 'core/image', 'core/quote', 'acme/slider' );
 		\WP_Block_Type_Registry::$props = array( 'acme/slider' => array( 'title' => 'Slider' ) );
-		$this->db->rows['GROUP BY m.meta_key'] = array(
-			array( 'meta_key' => Usage::PREFIX . 'core/image', 'posts' => '9', 'uses' => '20', 'last' => '2026-11-01 10:00:00' ),
-			array( 'meta_key' => Usage::PREFIX . 'acme/slider', 'posts' => '3', 'uses' => '4', 'last' => '2026-11-02 10:00:00' ),
-			array( 'meta_key' => Usage::PREFIX . 'acme/gone', 'posts' => '2', 'uses' => '2', 'last' => '2026-10-02 10:00:00' ),
+		$this->db->usage_totals(
+			array(
+				'core/image'  => array( 9, 20, '2026-11-01 10:00:00' ),
+				'acme/slider' => array( 3, 4, '2026-11-02 10:00:00' ),
+				'acme/gone'   => array( 2, 2, '2026-10-02 10:00:00' ),
+			)
 		);
 		$usage = $this->plugin()['usage'];
 
@@ -210,7 +211,7 @@ final class UsageTest extends PluginTestCase {
 
 	public function test_a_block_registered_only_in_the_browser_counts_as_registered(): void {
 		$this->options[ \AryanX\Axle\BlockDoctor\Checks::JS_BLOCKS ] = array( 'acme/js-only' );
-		$this->db->rows['GROUP BY m.meta_key']                      = array( array( 'meta_key' => Usage::PREFIX . 'acme/js-only', 'posts' => '1', 'uses' => '1', 'last' => '2026-11-02 10:00:00' ) );
+		$this->db->usage_totals( array( 'acme/js-only' => array( 1, 1, '2026-11-02 10:00:00' ) ) );
 
 		$rows = $this->plugin()['usage']->blocks();
 		$this->assertTrue( $rows[0]['registered'] );
@@ -242,8 +243,14 @@ final class UsageTest extends PluginTestCase {
 	}
 
 	public function test_posts_using_one_or_more_blocks_is_paged_and_cached(): void {
-		$this->db->vars['COUNT(DISTINCT']  = '42';
-		$this->db->rows['GROUP BY m.post_id'] = array( array( 'id' => '5', 'uses' => '7' ), array( 'id' => '2', 'uses' => '1' ) );
+		$this->db->usage_rows(
+			array(
+				\BD_Test_Db::usage_row( 5, array( 'acme/slider' => 6, 'acme/gallery' => 1 ) ),
+				\BD_Test_Db::usage_row( 2, array( 'acme/gallery' => 1 ) ),
+				\BD_Test_Db::usage_row( 9, array( 'acme/gallery' => 1 ) ),
+				\BD_Test_Db::usage_row( 11, array( 'core/image' => 4 ) ),
+			)
+		);
 		$cached = array();
 		Functions\when( 'wp_cache_get' )->alias( static function ( $key ) use ( &$cached ) {
 			return $cached[ $key ] ?? false;
@@ -254,19 +261,66 @@ final class UsageTest extends PluginTestCase {
 		} );
 		$usage = $this->plugin()['usage'];
 
-		$found = $usage->posts_using( array( 'acme/slider', 'acme/gallery' ), array( 'page' ), 3, 20 );
-		$this->assertSame( array( 'items' => array( array( 'id' => 5, 'uses' => 7 ), array( 'id' => 2, 'uses' => 1 ) ), 'total' => 42 ), $found );
+		$found = $usage->posts_using( array( 'acme/slider', 'acme/gallery' ), array( 'page' ), 1, 2 );
+		$this->assertSame( array( 'items' => array( array( 'id' => 5, 'uses' => 7 ), array( 'id' => 2, 'uses' => 1 ) ), 'total' => 3 ), $found, 'most uses first, then the lowest ID, and posts without the block are left out' );
+		$this->assertSame( array( array( 'id' => 9, 'uses' => 1 ) ), $usage->posts_using( array( 'acme/slider', 'acme/gallery' ), array( 'page' ), 2, 2 )['items'] );
 
 		$sql = end( $this->db->queries );
-		$this->assertStringContainsString( "m.meta_key IN ('" . Usage::PREFIX . "acme/slider','" . Usage::PREFIX . "acme/gallery')", $sql );
-		$this->assertStringContainsString( 'LIMIT 20 OFFSET 40', $sql );
+		$this->assertStringContainsString( "m.meta_key = '" . Usage::META . "'", $sql );
+		$this->assertStringContainsString( 'm.meta_value LIKE', $sql );
+		$this->assertStringContainsString( "p.post_type IN ('page')", $sql );
 
 		$count = count( $this->db->queries );
-		$this->assertSame( $found, $usage->posts_using( array( 'acme/slider', 'acme/gallery' ), array( 'page' ), 3, 20 ) );
+		$this->assertSame( $found, $usage->posts_using( array( 'acme/slider', 'acme/gallery' ), array( 'page' ), 1, 2 ) );
 		$this->assertCount( $count, $this->db->queries, 'the second call is answered from the cache' );
 
 		$this->assertSame( array( 'items' => array(), 'total' => 0 ), $usage->posts_using( array(), null ) );
 		$this->assertSame( array( 'items' => array(), 'total' => 0 ), $usage->posts_using( array( 'core/image' ), array() ) );
+	}
+
+	public function test_post_ids_using_walks_posts_in_order_from_a_cursor(): void {
+		$this->db->usage_rows(
+			array(
+				\BD_Test_Db::usage_row( 4, array( 'acme/slider' => 1 ) ),
+				\BD_Test_Db::usage_row( 6, array( 'core/image' => 1 ) ),
+				\BD_Test_Db::usage_row( 8, array( 'acme/gallery' => 2 ) ),
+			)
+		);
+		$usage = $this->plugin()['usage'];
+
+		$this->assertSame( array( 4, 8 ), $usage->post_ids_using( array( 'acme/slider', 'acme/gallery' ), 3, 0 ), 'a row the LIKE let through but that does not hold the block is skipped' );
+		$this->assertSame( array( 4 ), $usage->post_ids_using( array( 'acme/slider', 'acme/gallery' ), 3, 1 ) );
+		$this->assertStringContainsString( 'post_id > 3', end( $this->db->queries ) );
+		$this->assertSame( array(), $usage->post_ids_using( array(), 0, 0 ) );
+	}
+
+	public function test_totals_are_kept_in_the_database_for_an_hour_and_dropped_when_the_index_changes(): void {
+		$this->db->usage_totals( array( 'acme/slider' => array( 3, 4, '2026-11-02 10:00:00' ) ) );
+		$usage = $this->plugin()['usage'];
+
+		$usage->blocks();
+		$reads = count( $this->db->queries );
+		$this->assertArrayHasKey( Usage::TOTALS, $this->options );
+
+		// A new request: the object cache is empty, the stored totals are not.
+		$usage->blocks();
+		$this->assertCount( $reads, $this->db->queries );
+
+		$usage->on_save( 5, $this->add_post( self::content( 'acme/slider' ), array( 'ID' => 5 ) ) );
+		$this->assertArrayNotHasKey( Usage::TOTALS, $this->options );
+	}
+
+	public function test_an_index_from_an_older_version_is_marked_unbuilt_once(): void {
+		$usage                         = $this->plugin()['usage'];
+		$this->options[ Usage::STATE ] = array( 'status' => 'done', 'finished' => 1700000000 );
+
+		$usage->migrate();
+		$this->assertFalse( $usage->ready(), 'the per-block rows are not read, so the index builds again' );
+		$this->assertSame( 2, $this->options[ Usage::FORMAT ] );
+
+		$this->options[ Usage::STATE ] = array( 'status' => 'done', 'finished' => 1700000000 );
+		$usage->migrate();
+		$this->assertTrue( $usage->ready(), 'it only happens once' );
 	}
 
 	public function test_positions_list_where_a_block_sits_with_a_limit(): void {
@@ -283,7 +337,7 @@ final class UsageTest extends PluginTestCase {
 
 		$this->assertSame( 3, $usage->clear() );
 		$this->assertArrayNotHasKey( Usage::STATE, $this->options );
-		$this->assertStringContainsString( "DELETE FROM wp_postmeta WHERE meta_key LIKE '", end( $this->db->queries ) );
+		$this->assertStringContainsString( "DELETE FROM wp_postmeta WHERE meta_key = '" . Usage::META . "' OR meta_key LIKE '", end( $this->db->queries ) );
 		$this->assertContains( Usage::CRON, $this->cleared );
 	}
 
@@ -297,11 +351,5 @@ final class UsageTest extends PluginTestCase {
 		$usage->run_cron();
 		$this->assertSame( 'done', $usage->state()['status'] );
 		$this->assertSame( array(), $this->scheduled );
-	}
-
-	public function test_the_meta_key_is_built_from_a_clean_block_name(): void {
-		$this->assertSame( Usage::PREFIX . 'acme/slider', Usage::meta_key( 'ACME/Slider' ) );
-		$this->assertSame( 'acme/slider', Usage::name_from_key( Usage::PREFIX . 'acme/slider' ) );
-		$this->assertSame( '', Usage::name_from_key( '_other' ) );
 	}
 }

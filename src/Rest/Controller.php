@@ -10,6 +10,7 @@ namespace AryanX\Axle\BlockDoctor\Rest;
 use AryanX\Axle\BlockDoctor\Admin\Page;
 use AryanX\Axle\BlockDoctor\Batches;
 use AryanX\Axle\BlockDoctor\Config;
+use AryanX\Axle\BlockDoctor\Converter;
 use AryanX\Axle\BlockDoctor\Deactivation;
 use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
@@ -119,6 +120,13 @@ final class Controller implements Service {
 	private ?Preview $preview;
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @var Converter|null
+	 */
+	private ?Converter $converter;
+
+	/**
 	 * Sets up the routes.
 	 *
 	 * @param Config       $config  Defaults and limits.
@@ -133,8 +141,9 @@ final class Controller implements Service {
 	 * @param Deactivation $deactivation Warnings before a plugin is turned off.
 	 * @param Keeper       $keeper       Keeps what a plugin's dynamic blocks show.
 	 * @param Preview      $preview      Previews a plugin removal.
+	 * @param Converter    $converter    Converts one block type to another.
 	 */
-	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper, ?Preview $preview = null ) {
+	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper, ?Preview $preview = null, ?Converter $converter = null ) {
 		$this->config       = $config;
 		$this->posts        = $posts;
 		$this->issues       = $issues;
@@ -147,6 +156,7 @@ final class Controller implements Service {
 		$this->deactivation = $deactivation;
 		$this->keeper       = $keeper;
 		$this->preview      = $preview;
+		$this->converter    = $converter;
 	}
 
 	/**
@@ -237,6 +247,7 @@ final class Controller implements Service {
 					'args'                => array(
 						'cursor'   => $int,
 						'count'    => $int,
+						'skipped'  => $int,
 						'finished' => array(
 							'type'    => 'boolean',
 							'default' => false,
@@ -419,7 +430,7 @@ final class Controller implements Service {
 				array(
 					'methods'             => \WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'keep' ),
-					'permission_callback' => $allowed,
+					'permission_callback' => array( $this->config, 'can_keep' ),
 					'args'                => array(
 						'provider' => $provider,
 						'restart'  => array(
@@ -444,11 +455,39 @@ final class Controller implements Service {
 
 		register_rest_route(
 			self::NAMESPACE,
+			'/convert',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'convert' ),
+				'permission_callback' => array( $this->config, 'can_convert' ),
+				'args'                => array(
+					'rule'  => array(
+						'type'     => 'object',
+						'required' => true,
+					),
+					'apply' => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
+					'batch' => array(
+						'type'    => 'integer',
+						'default' => 0,
+					),
+					'after' => array(
+						'type'    => 'integer',
+						'default' => 0,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
 			'/keep/put-back',
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'put_back' ),
-				'permission_callback' => $allowed,
+				'permission_callback' => array( $this->config, 'can_keep' ),
 				'args'                => array( 'provider' => $provider ),
 			)
 		);
@@ -495,6 +534,27 @@ final class Controller implements Service {
 			return new \WP_Error( 'block_doctor_preview', __( 'The preview is not available.', 'block-doctor' ), array( 'status' => 500 ) );
 		}
 		$result = $this->preview->run( (string) $request->get_param( 'provider' ) );
+
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	/**
+	 * POST /convert: previews a block conversion, or with `apply` saves the next posts. Call again with `batch` and `after` while `done` is false.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function convert( $request ) {
+		if ( ! $this->converter ) {
+			return new \WP_Error( 'block_doctor_convert', __( 'Conversion is not available.', 'block-doctor' ), array( 'status' => 500 ) );
+		}
+		$rule = $this->converter->rule( (array) $request->get_param( 'rule' ) );
+		if ( is_wp_error( $rule ) ) {
+			return $rule;
+		}
+		$result = $request->get_param( 'apply' )
+			? $this->converter->step( $rule, (int) $request->get_param( 'batch' ), (int) $request->get_param( 'after' ) )
+			: $this->converter->preview( $rule );
 
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
@@ -611,20 +671,24 @@ final class Controller implements Service {
 		$found   = $include ? $this->posts->get( $include ) : $this->posts->after( (int) $request->get_param( 'after' ), $limit );
 		$posts   = array();
 		$next    = (int) $request->get_param( 'after' );
+		$skipped = 0;
 
 		foreach ( $found as $post ) {
 			$next = max( $next, (int) $post->ID );
 			if ( current_user_can( 'edit_post', $post->ID ) ) {
 				$posts[] = Posts::payload( $post );
+			} else {
+				++$skipped;
 			}
 		}
 
 		return rest_ensure_response(
 			array(
-				'posts' => $posts,
-				'count' => count( $found ),
-				'next'  => $next,
-				'done'  => ! $include && count( $found ) < $limit,
+				'posts'   => $posts,
+				'count'   => count( $found ),
+				'skipped' => $skipped,
+				'next'    => $next,
+				'done'    => ! $include && count( $found ) < $limit,
 			)
 		);
 	}
@@ -668,7 +732,8 @@ final class Controller implements Service {
 			(int) $request->get_param( 'cursor' ),
 			(int) $request->get_param( 'count' ),
 			(array) $request->get_param( 'results' ),
-			(bool) $request->get_param( 'finished' )
+			(bool) $request->get_param( 'finished' ),
+			(int) $request->get_param( 'skipped' )
 		);
 
 		return rest_ensure_response( $this->report->summary() );

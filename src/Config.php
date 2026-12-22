@@ -51,6 +51,29 @@ final class Config {
 	}
 
 	/**
+	 * Capability to keep a plugin's dynamic blocks as HTML and to put them back. It changes what visitors see in every post the person can edit, so it asks for the capability that switches the plugin off.
+	 *
+	 * @return string
+	 */
+	public function keep_capability(): string {
+		/**
+		 * Filters who may keep a plugin's dynamic blocks as HTML and put them back. Every post also needs `edit_post`.
+		 *
+		 * @param string $capability Default `activate_plugins`.
+		 */
+		return self::text( apply_filters( 'block_doctor_keep_capability', 'activate_plugins' ), 'activate_plugins' );
+	}
+
+	/**
+	 * Whether the current user may keep dynamic blocks and put them back.
+	 *
+	 * @return bool
+	 */
+	public function can_keep(): bool {
+		return $this->can_use() && current_user_can( $this->keep_capability() );
+	}
+
+	/**
 	 * Whether the current user may clear the stored results.
 	 *
 	 * @return bool
@@ -190,6 +213,34 @@ final class Config {
 	}
 
 	/**
+	 * Index rows read per query when block usage is totalled.
+	 *
+	 * @return int
+	 */
+	public function usage_read_size(): int {
+		/**
+		 * Filters how many usage index rows one query reads while block usage is totalled.
+		 *
+		 * @param int $size Default 2000, from 100 to 10000.
+		 */
+		return max( 100, min( 10000, (int) apply_filters( 'block_doctor_usage_read_size', 2000 ) ) );
+	}
+
+	/**
+	 * Seconds block usage totals are kept before they are counted again.
+	 *
+	 * @return int
+	 */
+	public function usage_cache_time(): int {
+		/**
+		 * Filters how long block usage totals are kept. Any change to the index drops them sooner.
+		 *
+		 * @param int $seconds Default one hour, from 60 seconds to one day.
+		 */
+		return max( 60, min( DAY_IN_SECONDS, (int) apply_filters( 'block_doctor_usage_cache_time', HOUR_IN_SECONDS ) ) );
+	}
+
+	/**
 	 * Whether the block usage index builds itself in the background the first time an editor opens the admin.
 	 *
 	 * @return bool
@@ -247,6 +298,34 @@ final class Config {
 	}
 
 	/**
+	 * Whether Block Doctor looks at the posts that use a plugin's or theme's blocks after it was updated.
+	 *
+	 * @return bool
+	 */
+	public function update_check(): bool {
+		/**
+		 * Filters whether an update of a plugin or theme that provides blocks starts a check of the posts that use them.
+		 *
+		 * @param bool $enabled Default true.
+		 */
+		return (bool) apply_filters( 'block_doctor_update_check', true );
+	}
+
+	/**
+	 * Most posts one update check looks at for each plugin or theme.
+	 *
+	 * @return int
+	 */
+	public function update_check_limit(): int {
+		/**
+		 * Filters how many posts the check after an update looks at for each updated plugin or theme. The most used posts come first.
+		 *
+		 * @param int $limit Default 500, from 1 to 5000.
+		 */
+		return max( 1, min( 5000, (int) apply_filters( 'block_doctor_update_check_limit', 500 ) ) );
+	}
+
+	/**
 	 * Whether WP-CLI prints a warning when a plugin with blocks in use is deactivated.
 	 *
 	 * @return bool
@@ -272,6 +351,43 @@ final class Config {
 		 * @param int $posts Default 10, from 1 to 100.
 		 */
 		return max( 1, min( 100, (int) apply_filters( 'block_doctor_preview_posts', 10 ) ) );
+	}
+
+	/**
+	 * Capability to convert one block type to another across the site. Each post also needs `edit_post`.
+	 *
+	 * @return string
+	 */
+	public function convert_capability(): string {
+		/**
+		 * Filters who may convert a block type to another across every post they can edit.
+		 *
+		 * @param string $capability Default `manage_options`.
+		 */
+		return self::text( apply_filters( 'block_doctor_convert_capability', 'manage_options' ), 'manage_options' );
+	}
+
+	/**
+	 * Whether the current user may convert block types.
+	 *
+	 * @return bool
+	 */
+	public function can_convert(): bool {
+		return $this->can_use() && current_user_can( $this->convert_capability() );
+	}
+
+	/**
+	 * Most posts one conversion previews and shows a diff for.
+	 *
+	 * @return int
+	 */
+	public function convert_preview_posts(): int {
+		/**
+		 * Filters how many posts a conversion preview lists with a before and after.
+		 *
+		 * @param int $posts Default 20, from 1 to 200.
+		 */
+		return max( 1, min( 200, (int) apply_filters( 'block_doctor_convert_preview_posts', 20 ) ) );
 	}
 
 	/**

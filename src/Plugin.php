@@ -112,6 +112,20 @@ final class Plugin {
 	private Preview $preview;
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @var Converter
+	 */
+	private Converter $converter;
+
+	/**
+	 * Checks the posts after a plugin or theme with blocks was updated.
+	 *
+	 * @var Updates
+	 */
+	private Updates $updates;
+
+	/**
 	 * Starts the plugin. Runs on `plugins_loaded`.
 	 */
 	public static function boot(): void {
@@ -136,6 +150,7 @@ final class Plugin {
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( Scanner::CRON );
 		wp_clear_scheduled_hook( Usage::CRON );
+		wp_clear_scheduled_hook( Updates::CRON );
 	}
 
 	/**
@@ -153,8 +168,10 @@ final class Plugin {
 		$this->providers    = new Providers();
 		$this->usage        = new Usage( $this->config, $this->posts, $this->providers );
 		$this->deactivation = new Deactivation( $this->config, $this->usage, $this->providers );
-		$this->keeper       = new Keeper( $this->config, $this->posts, $this->providers, $this->batches, $this->fixer );
+		$this->keeper       = new Keeper( $this->config, $this->posts, $this->providers, $this->batches, $this->fixer, $this->usage );
 		$this->preview      = new Preview( $this->config, $this->usage, $this->providers );
+		$this->converter    = new Converter( $this->config, $this->usage, $this->batches, $this->fixer );
+		$this->updates      = new Updates( $this->config, $this->posts, $this->issues, $this->scanner, $this->usage, $this->providers );
 	}
 
 	/**
@@ -257,6 +274,24 @@ final class Plugin {
 	}
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @return Converter
+	 */
+	public function converter(): Converter {
+		return $this->converter;
+	}
+
+	/**
+	 * Checks the posts after a plugin or theme with blocks was updated.
+	 *
+	 * @return Updates
+	 */
+	public function updates(): Updates {
+		return $this->updates;
+	}
+
+	/**
 	 * Registers the services.
 	 */
 	private function register(): void {
@@ -266,10 +301,11 @@ final class Plugin {
 			$this->usage,
 			$this->deactivation,
 			$this->keeper,
-			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper, $this->preview ),
+			$this->updates,
+			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper, $this->preview, $this->converter ),
 			new Page( $this->config, $this->report, $this->usage ),
 			new Dashboard( $this->config, $this->report ),
-			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper ),
+			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper, $this->updates ),
 			new Abilities( $this->config, $this->posts, $this->issues, $this->scanner, $this->fixer, $this->report, $this->usage, $this->providers ),
 		);
 
@@ -278,7 +314,7 @@ final class Plugin {
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->preview ) );
+			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->preview, $this->converter, $this->updates ) );
 		}
 	}
 }

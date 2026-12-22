@@ -52,9 +52,16 @@ final class DeactivationTest extends PluginTestCase {
 		\WP_Block_Type_Registry::$names                       = array( 'core/image' );
 		$this->options[ Providers::REMEMBERED ]               = array( 'acme/slider' => array( 'type' => 'plugin', 'slug' => 'acme-blocks', 'name' => 'Acme Blocks', 'basename' => 'acme-blocks/acme-blocks.php' ) );
 		$this->options[ Usage::STATE ]                        = array( 'status' => 'done', 'finished' => 1700000000 );
-		$this->db->rows['GROUP BY m.meta_key']                = array( array( 'meta_key' => Usage::PREFIX . 'acme/slider', 'posts' => '212', 'uses' => '230', 'last' => '2026-11-02 10:00:00' ) );
-		$this->db->vars['COUNT(DISTINCT']                     = '212';
-		$this->db->rows['GROUP BY m.post_id']                 = array( array( 'id' => '5', 'uses' => '9' ), array( 'id' => '6', 'uses' => '3' ), array( 'id' => '7', 'uses' => '2' ) );
+		// 212 posts use the slider: three the tests care about, then 209 with one each.
+		$rows = array(
+			\BD_Test_Db::usage_row( 5, array( 'acme/slider' => 9 ) ),
+			\BD_Test_Db::usage_row( 6, array( 'acme/slider' => 3 ) ),
+			\BD_Test_Db::usage_row( 7, array( 'acme/slider' => 2 ) ),
+		);
+		for ( $id = 8; $id < 217; $id++ ) {
+			$rows[] = \BD_Test_Db::usage_row( $id, array( 'acme/slider' => 1 ) );
+		}
+		$this->db->usage_rows( $rows );
 		$this->add_post( 'x', array( 'ID' => 5, 'post_title' => 'Home' ) );
 		$this->add_post( 'x', array( 'ID' => 6, 'post_title' => '', 'post_name' => 'about' ) );
 		$this->add_post( 'x', array( 'ID' => 7, 'post_title' => 'Secret' ) );
@@ -86,7 +93,7 @@ final class DeactivationTest extends PluginTestCase {
 		$this->assertSame( array(), $this->plugin()['deactivation']->warning( self::KEY ) );
 
 		$this->options[ Usage::STATE ]         = array( 'status' => 'done', 'finished' => 1700000000 );
-		$this->db->rows['GROUP BY m.meta_key'] = array();
+		$this->db->usage_rows( array() );
 		$this->assertSame( array(), $this->plugin()['deactivation']->warning( self::KEY ) );
 		$this->assertSame( array(), $this->plugin()['deactivation']->warning( 'plugin:other/other.php' ) );
 	}
@@ -126,8 +133,7 @@ final class DeactivationTest extends PluginTestCase {
 			}
 		};
 		$this->options[ Providers::REMEMBERED ]['acme/card'] = array( 'type' => 'theme', 'slug' => 'acme-theme', 'name' => 'Acme Theme', 'basename' => '' );
-		$this->db->rows['GROUP BY m.meta_key']               = array( array( 'meta_key' => Usage::PREFIX . 'acme/card', 'posts' => '4', 'uses' => '4', 'last' => '2026-11-02 10:00:00' ) );
-		$this->db->vars['COUNT(DISTINCT']                    = '4';
+		$this->db->usage_totals( array( 'acme/card' => array( 4, 4, '2026-11-02 10:00:00' ) ) );
 		$this->options[ Deactivation::AFFECTED ]             = array( 'theme:next-theme' => 1 );
 
 		$new = new class() extends \WP_Theme {
@@ -145,8 +151,7 @@ final class DeactivationTest extends PluginTestCase {
 
 	public function test_switching_away_from_a_child_theme_also_notes_its_parent(): void {
 		$this->options[ Providers::REMEMBERED ]['acme/card'] = array( 'type' => 'theme', 'slug' => 'acme-parent', 'name' => 'Acme Parent', 'basename' => '' );
-		$this->db->rows['GROUP BY m.meta_key']               = array( array( 'meta_key' => Usage::PREFIX . 'acme/card', 'posts' => '4', 'uses' => '4', 'last' => '2026-11-02 10:00:00' ) );
-		$this->db->vars['COUNT(DISTINCT']                    = '4';
+		$this->db->usage_totals( array( 'acme/card' => array( 4, 4, '2026-11-02 10:00:00' ) ) );
 
 		$child  = new class() extends \WP_Theme {
 			public function get_stylesheet() {

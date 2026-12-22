@@ -178,6 +178,48 @@ if ( ! class_exists( 'BD_Test_Db' ) ) {
 		/** @var array<string, mixed> Single values by a fragment of the SQL. */
 		public $vars = array();
 
+		/**
+		 * Answers the usage index reads with these rows.
+		 *
+		 * @param array[] $rows Each from usage_row().
+		 */
+		public function usage_rows( array $rows ): void {
+			$this->rows["meta_key = '_block_doctor_usage'"] = $rows;
+		}
+
+		/**
+		 * One usage row: a post and its block => uses map.
+		 *
+		 * @param int      $id       Post ID.
+		 * @param array    $map      Block name => uses.
+		 * @param string   $modified Last change of the post, GMT.
+		 * @return array
+		 */
+		public static function usage_row( int $id, array $map, string $modified = '2026-11-02 10:00:00' ): array {
+			return array(
+				'post_id'    => (string) $id,
+				'meta_value' => json_encode( $map, JSON_UNESCAPED_SLASHES ),
+				'modified'   => $modified,
+			);
+		}
+
+		/**
+		 * Rows that add up to some totals: block name => array( posts, uses, last change ). IDs start at 1000 so they never clash with a test's own posts.
+		 *
+		 * @param array<string, array> $totals Totals.
+		 */
+		public function usage_totals( array $totals ): void {
+			$rows = array();
+			$id   = 1000;
+			foreach ( $totals as $name => $total ) {
+				for ( $i = 0; $i < $total[0]; $i++ ) {
+					$uses   = 0 === $i ? $total[1] - ( $total[0] - 1 ) : 1;
+					$rows[] = self::usage_row( ++$id, array( $name => $uses ), $total[2] );
+				}
+			}
+			$this->usage_rows( $rows );
+		}
+
 		public function esc_like( $text ) {
 			return addcslashes( (string) $text, '_%\\' );
 		}

@@ -9,6 +9,7 @@ namespace AryanX\Axle\BlockDoctor\Cli;
 
 use AryanX\Axle\BlockDoctor\Batches;
 use AryanX\Axle\BlockDoctor\Config;
+use AryanX\Axle\BlockDoctor\Converter;
 use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
 use AryanX\Axle\BlockDoctor\Keeper;
@@ -17,6 +18,7 @@ use AryanX\Axle\BlockDoctor\Preview;
 use AryanX\Axle\BlockDoctor\Providers;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Scanner;
+use AryanX\Axle\BlockDoctor\Updates;
 use AryanX\Axle\BlockDoctor\Usage;
 
 defined( 'ABSPATH' ) || exit;
@@ -101,6 +103,20 @@ final class Command {
 	private ?Preview $preview;
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @var Converter|null
+	 */
+	private ?Converter $converter;
+
+	/**
+	 * Checks the posts after a plugin or theme with blocks was updated.
+	 *
+	 * @var Updates|null
+	 */
+	private ?Updates $updates;
+
+	/**
 	 * Sets up the command.
 	 *
 	 * @param Config    $config    Defaults and limits.
@@ -113,8 +129,11 @@ final class Command {
 	 * @param Providers $providers Where each block type comes from.
 	 * @param Keeper    $keeper    Keeps what a plugin's dynamic blocks show.
 	 * @param Preview   $preview   Previews a plugin removal.
+	 * @param Converter $converter Converts one block type to another.
+	 * @param Updates   $updates   Checks the posts after an update.
 	 */
-	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null, ?Preview $preview = null ) {
+	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null, ?Preview $preview = null, ?Converter $converter = null, ?Updates $updates = null ) {
+		$this->updates   = $updates;
 		$this->config    = $config;
 		$this->issues    = $issues;
 		$this->scanner   = $scanner;
@@ -125,6 +144,7 @@ final class Command {
 		$this->providers = $providers;
 		$this->keeper    = $keeper;
 		$this->preview   = $preview;
+		$this->converter = $converter;
 	}
 
 	/**
@@ -350,6 +370,57 @@ final class Command {
 	}
 
 	/**
+	 * Lists the plugin and theme updates that left posts with a broken block.
+	 *
+	 * With --check, first looks at the versions now and checks the posts that use
+	 * the blocks of every plugin or theme that changed since the last check.
+	 * The server checks cannot see invalid markup: run `wp block-doctor scan`
+	 * in the browser or on the Block Doctor screen for that.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--check]
+	 * : Check for updates now, instead of waiting for the daily check.
+	 *
+	 * [--format=<format>]
+	 * : table, csv, json, yaml or count.
+	 * ---
+	 * default: table
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp block-doctor updates --check
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 */
+	public function updates( array $args, array $assoc_args ): void {
+		$updates = $this->updates ?? Plugin::instance()->updates();
+		if ( isset( $assoc_args['check'] ) ) {
+			$updates->check();
+		}
+
+		$rows = array();
+		foreach ( $updates->pending() as $key => $entry ) {
+			$rows[] = array(
+				'provider' => $key,
+				'name'     => $entry['name'],
+				'from'     => $entry['from'],
+				'to'       => $entry['to'],
+				'posts'    => count( $entry['broken'] ),
+				'ids'      => implode( ',', array_slice( $entry['broken'], 0, 20 ) ),
+			);
+		}
+
+		if ( ! $rows && 'table' === ( $assoc_args['format'] ?? 'table' ) ) {
+			\WP_CLI::success( 'No update has left posts with a broken block.' );
+			return;
+		}
+		\WP_CLI\Utils\format_items( (string) ( $assoc_args['format'] ?? 'table' ), $rows, array( 'provider', 'name', 'from', 'to', 'posts', 'ids' ) );
+	}
+
+	/**
 	 * Lists the fix batches that can still be undone.
 	 *
 	 * ## OPTIONS
@@ -503,6 +574,70 @@ final class Command {
 			}
 		}
 		\WP_CLI::success( sprintf( 'Kept %d blocks in %d posts (batch %d). %d refused.', $run['kept'], $run['kept_posts'], $run['batch'], $run['refused_n'] ) );
+	}
+
+	/**
+	 * Converts every block of one type to another, with a revision first and one batch that `undo-batch` undoes.
+	 *
+	 * The rule is JSON: `from`, `to`, and optionally `rename` (old attribute => new),
+	 * `set` (attribute => value), `drop` (list) and `keep_html` (true when the saved
+	 * markup is the same). The target must be a registered dynamic block, or the
+	 * rule must say `keep_html`. Without `--apply` it only previews. Needs a user: pass --user.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <rule>
+	 * : The rule as JSON.
+	 *
+	 * [--apply]
+	 * : Save the conversion. Without it, only list the posts it would change.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts","rename":{"count":"postsToShow"}}'
+	 *     wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts"}' --apply --user=admin
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 */
+	public function convert( array $args, array $assoc_args ): void {
+		$converter = $this->converter ?? Plugin::instance()->converter();
+		$rule      = $converter->rule( (string) $args[0] );
+		if ( is_wp_error( $rule ) ) {
+			\WP_CLI::error( $rule->get_error_message() );
+		}
+		if ( ! get_current_user_id() ) {
+			\WP_CLI::error( 'Pass --user=<administrator>, so each post is checked against what that user may edit.' );
+		}
+
+		$preview = $converter->preview( $rule );
+		if ( is_wp_error( $preview ) ) {
+			\WP_CLI::error( $preview->get_error_message() );
+		}
+		\WP_CLI::log( sprintf( '%d blocks in %d posts would change. %d posts are left alone.', $preview['blocks'], $preview['total'], $preview['skipped'] ) );
+		if ( ! isset( $assoc_args['apply'] ) ) {
+			return;
+		}
+
+		$batch  = 0;
+		$after  = 0;
+		$blocks = 0;
+		$posts  = 0;
+		do {
+			$run = $converter->step( $rule, $batch, $after );
+			if ( is_wp_error( $run ) ) {
+				\WP_CLI::error( $run->get_error_message() );
+			}
+			$batch   = $run['batch'];
+			$after   = $run['cursor'];
+			$blocks += $run['blocks'];
+			$posts  += $run['converted'];
+			foreach ( $run['skipped'] as $skipped ) {
+				\WP_CLI::warning( sprintf( 'Post %d not changed. %s', $skipped['id'], $skipped['reason'] ) );
+			}
+		} while ( ! $run['done'] );
+
+		\WP_CLI::success( sprintf( 'Converted %d blocks in %d posts (batch %d).', $blocks, $posts, $batch ) );
 	}
 
 	/**
