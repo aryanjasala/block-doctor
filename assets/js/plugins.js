@@ -84,6 +84,34 @@
 			: __( 'If you deactivate it, the editor shows these blocks as unregistered. Turn the plugin back on to get them back, or fix the posts with Block Doctor afterwards, with a preview and Undo.', 'block-doctor' );
 	}
 
+	/**
+	 * The sentence above a removal preview.
+	 *
+	 * @param {Object} result `sampled`, `broken` and `total` from GET /preview.
+	 * @param {Object} i18n   wp.i18n functions.
+	 * @return {string} The sentence.
+	 */
+	function previewSummary( result, i18n ) {
+		const { __, _n, sprintf } = i18n || ( typeof window !== 'undefined' && window.wp ? window.wp.i18n : {} );
+		if ( ! result.sampled ) {
+			return __( 'No post you can edit uses these blocks, so there is nothing to compare.', 'block-doctor' );
+		}
+		const shown = sprintf(
+			/* translators: 1: posts compared, 2: all posts that use the blocks. */
+			_n( 'Compared %1$s of %2$s post.', 'Compared %1$s of %2$s posts.', result.total, 'block-doctor' ),
+			result.sampled,
+			result.total
+		);
+		const lost = result.broken
+			? sprintf(
+					/* translators: %s: number of posts. */
+					_n( '%s post would lose text it shows now.', '%s posts would lose text they show now.', result.broken, 'block-doctor' ),
+					result.broken
+			  )
+			: __( 'No post would lose text it shows now.', 'block-doctor' );
+		return shown + ' ' + lost;
+	}
+
 	function boot( win ) {
 		const data = win.blockDoctorPlugins;
 		const wp = win.wp;
@@ -158,6 +186,11 @@
 				const cancel = node( 'button', { type: 'button', class: 'button button-primary block-doctor-cancel', text: __( 'Cancel', 'block-doctor' ) } );
 				cancel.addEventListener( 'click', close );
 				actions.appendChild( cancel );
+				if ( settings.preview ) {
+					const preview = node( 'button', { type: 'button', class: 'button block-doctor-preview', text: __( 'Preview without it', 'block-doctor' ) } );
+					preview.addEventListener( 'click', () => previewRemoval( group, preview ) );
+					actions.appendChild( preview );
+				}
 				if ( settings.keep ) {
 					const keep = node( 'button', {
 						type: 'button',
@@ -183,6 +216,45 @@
 				row.setAttribute( 'aria-busy', 'false' );
 				cancel.focus();
 				speak( sentence );
+			};
+
+			/** Renders a sample of the posts with and without the plugin's blocks and lists what changes. Saves nothing. */
+			const previewRemoval = ( group, button ) => {
+				group.querySelectorAll( '.block-doctor-preview-result' ).forEach( ( old ) => old.remove() );
+				button.disabled = true;
+				const progress = node( 'p', { class: 'block-doctor-preview-result', role: 'status' }, node( 'span', { class: 'spinner is-active' } ), __( 'Rendering the posts with and without the blocks...', 'block-doctor' ) );
+				group.querySelector( '.axle-actions' ).before( progress );
+
+				wp.apiFetch( { path: '/block-doctor/v1/preview?provider=' + encodeURIComponent( 'plugin:' + info.plugin ) } )
+					.then( ( result ) => {
+						const labels = { same: __( 'Looks the same', 'block-doctor' ), changed: __( 'Changes', 'block-doctor' ), lost: __( 'Loses text', 'block-doctor' ) };
+						const box = node( 'div', { class: 'block-doctor-preview-result' }, node( 'p', { role: 'status', text: previewSummary( result, wp.i18n ) } ) );
+						const list = node( 'ul', { class: 'block-doctor-preview-posts' } );
+						result.posts.forEach( ( post ) => {
+							const item = node( 'li', { 'data-status': post.status }, node( 'a', { href: post.edit_link, text: post.title || sprintf( /* translators: %d: post ID. */ __( 'Post #%d', 'block-doctor' ), post.id ) } ), ' ' + ( labels[ post.status ] || post.status ) );
+							if ( post.status !== 'same' ) {
+								item.appendChild(
+									node(
+										'details',
+										{},
+										node( 'summary', { text: __( 'Show the text', 'block-doctor' ) } ),
+										node( 'p', { text: __( 'Now: ', 'block-doctor' ) + post.with } ),
+										node( 'p', { text: __( 'Without the blocks: ', 'block-doctor' ) + post.without } )
+									)
+								);
+							}
+							list.appendChild( item );
+						} );
+						box.appendChild( list );
+						progress.replaceWith( box );
+						speak( previewSummary( result, wp.i18n ) );
+						button.disabled = false;
+						button.focus();
+					} )
+					.catch( ( error ) => {
+						progress.replaceWith( node( 'p', { class: 'block-doctor-error block-doctor-preview-result', role: 'alert', text: error && error.message ? error.message : __( 'The preview could not be made. Try again.', 'block-doctor' ) } ) );
+						button.disabled = false;
+					} );
 			};
 
 			/** Keeps what the plugin's dynamic blocks show, a chunk of posts at a time, then carries on. */
@@ -302,7 +374,7 @@
 
 					const dynamic = warning.dynamic || { blocks: 0, posts: 0, can_keep: false };
 					extra.push( node( 'p', { class: 'block-doctor-consequence', text: consequence( info.action, dynamic, wp.i18n ) } ) );
-					show( intro, extra, { keep: dynamic.can_keep && data.keep !== false ? dynamic : null } );
+					show( intro, extra, { preview: data.preview !== false, keep: dynamic.can_keep && data.keep !== false ? dynamic : null } );
 				} )
 				.catch( () => {
 					show( __( 'Block Doctor could not check where this plugin\'s blocks are used.', 'block-doctor' ), [ node( 'p', { text: __( 'Nothing is blocked. You can carry on, or cancel and try again in a moment.', 'block-doctor' ) } ) ] );
@@ -328,5 +400,5 @@
 		);
 	}
 
-	return { parseLink, consequence, boot };
+	return { parseLink, consequence, previewSummary, boot };
 } );
