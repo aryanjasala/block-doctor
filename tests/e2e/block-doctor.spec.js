@@ -366,38 +366,28 @@ test.describe.serial( 'Block Doctor', () => {
 		expect( JSON.parse( wp( 'block-doctor', 'batches', '--format=json' ) ) ).toHaveLength( 1 );
 	} );
 
-	test( 'abilities: summary, issues, server scan and undo batch', async ( { page, rest } ) => {
+	test( 'abilities: summary and issues are read only, and nothing can be scanned or undone through them', async ( { rest } ) => {
 		test.skip( ! atLeast( '6.9' ), 'The Abilities API arrived in WordPress 6.9.' );
 		const run = '/wp-abilities/v1/abilities/block-doctor';
 
-		const scan = await rest( 'POST', `${ run }/run-server-scan/run`, { input: { post_id: ids.refs } } );
-		expect( scan.status ).toBe( 200 );
-		expect( scan.body.issues.map( ( issue ) => issue.kind ) ).toEqual( [ 'pattern-ref', 'navigation-ref', 'missing-media' ] );
+		wp( 'block-doctor', 'scan' );
 		expect( issues( ids.refs ) ).toEqual( [ 'pattern-ref@0', 'navigation-ref@1', 'missing-media@2' ] );
-
-		const all = await rest( 'POST', `${ run }/run-server-scan/run`, { input: {} } );
-		expect( all.status ).toBe( 200 );
-		expect( all.body.state.status ).toBe( 'done' );
 
 		const summary = await rest( 'GET', `${ run }/get-scan-summary/run` );
 		expect( summary.status ).toBe( 200 );
 		expect( summary.body.counts[ 'missing-media' ] ).toEqual( { issues: 1, posts: 1 } );
-		expect( summary.body.server.status ).toBe( 'done' );
 
 		const list = await rest( 'GET', `${ run }/list-issues/run?input[kind]=empty` );
 		expect( list.status ).toBe( 200 );
 		expect( list.body.total ).toBe( 1 );
 		expect( list.body.items[ 0 ].id ).toBe( ids.empty );
 
-		await scanSite( page );
-		const batch = await fixSelected( page, [ ids.hours ] );
-		const undo = await rest( 'DELETE', `${ run }/undo-batch/run?input[batch_id]=${ batch }` );
-		expect( undo.status ).toBe( 200 );
-		expect( undo.body ).toMatchObject( { batch_id: batch, undone: true, restored: [ ids.hours ], remaining: 0 } );
-		expect( content( ids.hours ) ).toContain( '<h2 class="wp-block-heading">Opening hours</h2>' );
-
-		const missing = await rest( 'DELETE', `${ run }/undo-batch/run?input[batch_id]=999` );
-		expect( missing.status ).toBeGreaterThanOrEqual( 400 );
+		const before = content( ids.refs );
+		const scan = await rest( 'POST', `${ run }/run-server-scan/run`, { input: { post_id: ids.refs } } );
+		expect( scan.status ).toBe( 404 );
+		const undo = await rest( 'DELETE', `${ run }/undo-batch/run?input[batch_id]=1` );
+		expect( undo.status ).toBe( 404 );
+		expect( content( ids.refs ) ).toBe( before );
 	} );
 
 	test( 'plugin blocks registered from block.json, and blocks registered only in PHP, are never reported as unregistered', async ( { page } ) => {
