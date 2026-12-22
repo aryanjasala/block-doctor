@@ -117,6 +117,7 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_orphans_notice` | filter | `( string $text, array $group, string $key )`. The sentence in the notice after a plugin or theme with blocks in use was switched off |
 | `block_doctor_cli_deactivation_warning` | filter | `( bool $warn )`. Whether `wp plugin deactivate` prints a warning line when the plugin's blocks are in use. Default true. It never blocks |
 | `block_doctor_clear_capability` | filter | `( string $capability )`. Who may clear every stored result (Clear results, `DELETE /results`). Default `manage_options` |
+| `block_doctor_keep_capability` | filter | `( string $capability )`. Who may keep a plugin's dynamic blocks as HTML and put them back (`POST /keep`, `POST /keep/put-back`, the Put the blocks back button). Every post also needs `edit_post`. Default `activate_plugins` |
 | `block_doctor_keep_denylist` | filter | `( string[] $parts )`. Lower case parts of a block name (split at `/`, `-` and `_`) that always refuse a block when keeping what it shows, such as `form` or `cart` |
 | `block_doctor_keep_refuse` | filter | `( string $reason, string $name, string $html, WP_Post $post )`. Why a dynamic block may not be kept as HTML, '' when it passed. Return a reason to refuse it, or '' to allow it |
 | `block_doctor_kept_notice` | filter | `( string $text, array $run, string $key )`. The sentence in the notice that offers Put the blocks back |

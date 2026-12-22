@@ -175,6 +175,11 @@ test.describe.serial( 'Keep what they show', () => {
 
 		const { context, page } = await logInAs( browser, 'editor-user', 'password' );
 		const nonce = ( await ( await page.request.get( '/wp-admin/admin-ajax.php?action=rest-nonce' ) ).text() ).trim();
+		const refused = await page.request.post( `/index.php?rest_route=${ encodeURIComponent( '/block-doctor/v1/keep' ) }`, { headers: { 'X-WP-Nonce': nonce }, data: { provider: KEY, restart: true } } );
+		expect( refused.status(), 'an editor cannot keep blocks without the keep capability' ).toBe( 403 );
+		expect( content( site.ids.page ) ).toBe( site.original.page );
+
+		wp( 'user', 'add-cap', 'editor-user', 'activate_plugins' );
 		let result;
 		let restart = true;
 		do {

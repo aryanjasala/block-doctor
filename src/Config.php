@@ -51,6 +51,29 @@ final class Config {
 	}
 
 	/**
+	 * Capability to keep a plugin's dynamic blocks as HTML and to put them back. It changes what visitors see in every post the person can edit, so it asks for the capability that switches the plugin off.
+	 *
+	 * @return string
+	 */
+	public function keep_capability(): string {
+		/**
+		 * Filters who may keep a plugin's dynamic blocks as HTML and put them back. Every post also needs `edit_post`.
+		 *
+		 * @param string $capability Default `activate_plugins`.
+		 */
+		return self::text( apply_filters( 'block_doctor_keep_capability', 'activate_plugins' ), 'activate_plugins' );
+	}
+
+	/**
+	 * Whether the current user may keep dynamic blocks and put them back.
+	 *
+	 * @return bool
+	 */
+	public function can_keep(): bool {
+		return $this->can_use() && current_user_can( $this->keep_capability() );
+	}
+
+	/**
 	 * Whether the current user may clear the stored results.
 	 *
 	 * @return bool

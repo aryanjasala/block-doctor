@@ -410,7 +410,7 @@ final class Controller implements Service {
 				array(
 					'methods'             => \WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'keep' ),
-					'permission_callback' => $allowed,
+					'permission_callback' => array( $this->config, 'can_keep' ),
 					'args'                => array(
 						'provider' => $provider,
 						'restart'  => array(
@@ -428,7 +428,7 @@ final class Controller implements Service {
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'put_back' ),
-				'permission_callback' => $allowed,
+				'permission_callback' => array( $this->config, 'can_keep' ),
 				'args'                => array( 'provider' => $provider ),
 			)
 		);
