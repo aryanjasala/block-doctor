@@ -357,7 +357,7 @@ abstract class PluginTestCase extends TestCase {
 			'providers'    => $providers,
 			'usage'        => $usage,
 			'deactivation' => $deactivation,
-			'keeper'       => new Keeper( $config, $posts, $providers, $batches, $fixer ),
+			'keeper'       => new Keeper( $config, $posts, $providers, $batches, $fixer, $usage ),
 			'updates'      => new Updates( $config, $posts, $issues, $scanner, $usage, $providers ),
 		);
 	}

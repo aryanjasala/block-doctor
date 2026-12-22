@@ -154,7 +154,7 @@ final class Plugin {
 		$this->providers    = new Providers();
 		$this->usage        = new Usage( $this->config, $this->posts, $this->providers );
 		$this->deactivation = new Deactivation( $this->config, $this->usage, $this->providers );
-		$this->keeper       = new Keeper( $this->config, $this->posts, $this->providers, $this->batches, $this->fixer );
+		$this->keeper       = new Keeper( $this->config, $this->posts, $this->providers, $this->batches, $this->fixer, $this->usage );
 		$this->updates      = new Updates( $this->config, $this->posts, $this->issues, $this->scanner, $this->usage, $this->providers );
 	}
 

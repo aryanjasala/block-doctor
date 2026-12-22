@@ -227,6 +227,7 @@ final class Controller implements Service {
 					'args'                => array(
 						'cursor'   => $int,
 						'count'    => $int,
+						'skipped'  => $int,
 						'finished' => array(
 							'type'    => 'boolean',
 							'default' => false,
@@ -409,7 +410,7 @@ final class Controller implements Service {
 				array(
 					'methods'             => \WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'keep' ),
-					'permission_callback' => $allowed,
+					'permission_callback' => array( $this->config, 'can_keep' ),
 					'args'                => array(
 						'provider' => $provider,
 						'restart'  => array(
@@ -427,7 +428,7 @@ final class Controller implements Service {
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'put_back' ),
-				'permission_callback' => $allowed,
+				'permission_callback' => array( $this->config, 'can_keep' ),
 				'args'                => array( 'provider' => $provider ),
 			)
 		);
@@ -575,20 +576,24 @@ final class Controller implements Service {
 		$found   = $include ? $this->posts->get( $include ) : $this->posts->after( (int) $request->get_param( 'after' ), $limit );
 		$posts   = array();
 		$next    = (int) $request->get_param( 'after' );
+		$skipped = 0;
 
 		foreach ( $found as $post ) {
 			$next = max( $next, (int) $post->ID );
 			if ( current_user_can( 'edit_post', $post->ID ) ) {
 				$posts[] = Posts::payload( $post );
+			} else {
+				++$skipped;
 			}
 		}
 
 		return rest_ensure_response(
 			array(
-				'posts' => $posts,
-				'count' => count( $found ),
-				'next'  => $next,
-				'done'  => ! $include && count( $found ) < $limit,
+				'posts'   => $posts,
+				'count'   => count( $found ),
+				'skipped' => $skipped,
+				'next'    => $next,
+				'done'    => ! $include && count( $found ) < $limit,
 			)
 		);
 	}
@@ -632,7 +637,8 @@ final class Controller implements Service {
 			(int) $request->get_param( 'cursor' ),
 			(int) $request->get_param( 'count' ),
 			(array) $request->get_param( 'results' ),
-			(bool) $request->get_param( 'finished' )
+			(bool) $request->get_param( 'finished' ),
+			(int) $request->get_param( 'skipped' )
 		);
 
 		return rest_ensure_response( $this->report->summary() );

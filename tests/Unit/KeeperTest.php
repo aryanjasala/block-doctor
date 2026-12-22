@@ -134,6 +134,20 @@ final class KeeperTest extends PluginTestCase {
 		$this->assertSame( 'block_doctor_keep_nothing', $keeper->put_back( 'plugin:acme/acme.php' )->get_error_code() );
 	}
 
+	public function test_keeping_and_putting_back_need_the_capability_that_switches_a_plugin_off(): void {
+		Functions\when( 'is_plugin_active' )->justReturn( true );
+		Functions\when( 'rest_authorization_required_code' )->justReturn( 403 );
+		Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'edit_others_posts' === $cap );
+		$keeper = $this->plugin()['keeper'];
+
+		$this->assertSame( 'block_doctor_keep_forbidden', $keeper->step( 'plugin:acme/acme.php' )->get_error_code() );
+		$this->assertSame( 'block_doctor_keep_forbidden', $keeper->put_back( 'plugin:acme/acme.php' )->get_error_code() );
+		$this->assertFalse( $this->plugin()['config']->can_keep() );
+
+		Filters\expectApplied( 'block_doctor_keep_capability' )->andReturn( 'edit_others_posts' );
+		$this->assertTrue( $this->plugin()['config']->can_keep(), 'a site can lower the capability with the filter' );
+	}
+
 	public function test_put_back_works_through_the_posts_in_chunks_with_a_revision_first_and_keeps_every_post_id(): void {
 		Functions\when( 'parse_blocks' )->justReturn( array() );
 		Functions\when( 'wp_check_post_lock' )->justReturn( false );

@@ -142,8 +142,16 @@ final class SiteHealth implements Service {
 			return $result;
 		}
 
-		$broken = (int) $summary['broken_posts'];
+		$coverage = $this->coverage( $summary );
+		$broken   = (int) $summary['broken_posts'];
 		if ( ! $broken ) {
+			if ( '' !== $coverage ) {
+				$result['status']         = 'recommended';
+				$result['badge']['color'] = 'orange';
+				$result['label']          = __( 'The last scan did not cover every post', 'block-doctor' );
+				$result['description']    = '<p>' . esc_html( $coverage ) . '</p><p>' . esc_html__( 'No broken blocks were found in the posts it did check. Run the scan again as someone who can edit every post.', 'block-doctor' ) . '</p>';
+			}
+
 			return $result;
 		}
 
@@ -155,9 +163,41 @@ final class SiteHealth implements Service {
 		if ( $summary['last_scan'] ) {
 			$result['description'] .= '<p>' . esc_html__( 'Last scan:', 'block-doctor' ) . ' ' . AxleUi::relative_time( (int) $summary['last_scan'] ) . '</p>';
 		}
+		if ( '' !== $coverage ) {
+			$result['description'] .= '<p>' . esc_html( $coverage ) . '</p>';
+		}
 		$result['actions'] = sprintf( '<p><a href="%s">%s</a></p>', esc_url( Page::url() ), esc_html__( 'Review and fix them', 'block-doctor' ) );
 
 		return $result;
+	}
+
+	/**
+	 * Says how much of the site the last scan covered, when it could not check every post.
+	 *
+	 * @param array $summary Report summary.
+	 * @return string Empty when the last scan checked every post it was asked to.
+	 */
+	private function coverage( array $summary ): string {
+		$scan = $summary['browser'];
+		if ( $summary['server']['finished'] > $scan['finished'] ) {
+			$scan = $summary['server'];
+		}
+		$skipped = (int) ( $scan['skipped'] ?? 0 );
+		if ( $skipped < 1 ) {
+			return '';
+		}
+
+		$user = ! empty( $scan['user'] ) ? get_userdata( (int) $scan['user'] ) : false;
+		$name = $user && ! empty( $user->display_name ) ? (string) $user->display_name : __( 'a user', 'block-doctor' );
+		$done = max( 0, (int) $scan['done'] );
+
+		return sprintf(
+			/* translators: 1: user name, 2: posts checked, 3: posts in the scan. */
+			__( 'The last scan, run by %1$s, checked %2$s of %3$s posts. The rest are posts that user cannot edit.', 'block-doctor' ),
+			$name,
+			number_format_i18n( max( 0, $done - $skipped ) ),
+			number_format_i18n( $done )
+		);
 	}
 
 	/**
