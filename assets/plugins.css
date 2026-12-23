@@ -46,3 +46,13 @@
 		white-space: normal;
 	}
 }
+
+/* The removal preview inside the step: one line per post, the text of the render in a details. */
+.block-doctor-warning-row .block-doctor-preview-posts details {
+	margin: 4px 0 8px;
+}
+
+.block-doctor-warning-row .block-doctor-preview-posts details p {
+	margin: 4px 0;
+	overflow-wrap: anywhere;
+}
