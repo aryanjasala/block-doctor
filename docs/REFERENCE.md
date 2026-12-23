@@ -51,7 +51,7 @@ The **Block usage** tab on Tools > Block Doctor lists every block type the site 
 The counts come from an index kept on the server. Each post has one post meta row, `_block_doctor_usage`, holding a small JSON map of block name to how many times the post uses it (blocks inside other blocks count too). A site with 100,000 posts holds 100,000 rows, however many block types it uses. Totals are counted by reading those rows in batches of 2,000 (`block_doctor_usage_read_size`) and are kept for an hour (`block_doctor_usage_cache_time`), or until a post is saved or deleted. Sites that ran an older version rebuild the index once, and the old one-row-per-block-type rows are removed as each post is indexed again.
 
 - It covers what the scans cover: the post types and statuses from `block_doctor_post_types` and `block_doctor_post_statuses`, so synced patterns, templates and template parts saved in the database too.
-- It builds itself in the background with WP-Cron the first time someone who may use Block Doctor opens the Dashboard, Plugins, Themes or Block Doctor screen (`block_doctor_usage_auto_index`), in batches in ID order. **Count now** on the tab, `wp block-doctor usage --reindex` and the `run-usage-index` ability build it too. A build can stop and carry on from its last post ID.
+- It builds itself in the background with WP-Cron the first time someone who may use Block Doctor opens the Dashboard, Plugins, Themes or Block Doctor screen (`block_doctor_usage_auto_index`), in batches in ID order. **Count now** on the tab, and `wp block-doctor usage --reindex` build it too. A build can stop and carry on from its last post ID.
 - After that, saving a post updates its rows, and trashing or deleting one removes them. Revisions and autosaves are skipped.
 - A block used only inside a synced pattern counts for the pattern, not for each post that shows the pattern.
 
@@ -110,7 +110,7 @@ Replace the block of an old plugin with another block across the site. A rule is
 
 ### Who sees what
 
-The tab and its CSV only count and list post types the person may edit other people's posts in (the post type's own `edit_others_posts` capability), and each listed post also needs `edit_post`. An editor never sees titles, counts or edit links for a post type with capabilities of its own. The scan report, its CSV and the `list-issues` ability only list posts the person may edit, as the fixes always did. The server scan started from the screen or the `run-server-scan` ability checks and stores only posts the person may edit (a scan carried on by WP-Cron keeps the starter's rights), and the counts in the summary cover those posts too. WP-CLI has no user, so it checks every post.
+The tab and its CSV only count and list post types the person may edit other people's posts in (the post type's own `edit_others_posts` capability), and each listed post also needs `edit_post`. An editor never sees titles, counts or edit links for a post type with capabilities of its own. The scan report, its CSV and the `list-issues` ability only list posts the person may edit, as the fixes always did. The server scan started from the screen checks and stores only posts the person may edit (a scan carried on by WP-Cron keeps the starter's rights), and the counts in the summary cover those posts too. WP-CLI has no user, so it checks every post.
 
 ## Hooks
 
@@ -234,18 +234,13 @@ wp.hooks.addFilter( 'blockDoctor.shouldScanPost', 'my-plugin', ( scan, post ) =>
 
 On WordPress 6.9 and later, Block Doctor registers [abilities](https://developer.wordpress.org/apis/abilities/), which AI agents find and run through the [MCP adapter](https://github.com/WordPress/mcp-adapter) and anything else through the REST API under `/wp-abilities/v1/`. Each one is marked public, which the MCP adapter needs before it lists an ability. All of them need the Block Doctor capability.
 
-Invalid markup can only be found and fixed in the browser, so the abilities cover the stored results, the server-side checks, block usage and Undo batch.
+Abilities only read. Scans, fixes, keeping blocks and Undo batch change posts, so they are on Tools > Block Doctor, the REST routes and WP-CLI, not here. Invalid markup can only be found in the browser, so the abilities cover the stored results and block usage.
 
 | Ability | Does |
 | --- | --- |
 | `block-doctor/get-scan-summary` | Read-only. Issue and post counts per kind, posts with broken blocks, and the state of the last browser and server scans |
 | `block-doctor/list-issues` | Read-only. Posts with issues that the user may edit, with filters `kind`, `post_type`, `post_id`, `page`, `per_page` (up to 100). Each post has `status_label`, its issues (with `detail` and `excerpt`) and `stale` when it changed since the scan |
-| `block-doctor/run-server-scan` | Runs the server checks. With `post_id`, on that post now. Otherwise the first batch now and the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST` |
 | `block-doctor/get-block-usage` | Read-only. Block types with their provider, posts, uses and last use, filtered by `filter` (core, plugin, theme, unregistered, unused), `search` or `provider`. With `block`, or `provider`, the posts that use it, with the position of the block in each. Only post types and posts the user may edit. `ready` is false while the index is still building |
-| `block-doctor/run-usage-index` | Builds the block usage index: the first batch now, the rest with WP-Cron. Not read-only, not destructive, so the REST API runs it with `POST`. Changes no post |
-| `block-doctor/undo-batch` | Destructive. Undoes `batch_id`, up to 100 posts per call; call again while `remaining` is above 0. The REST API runs it with `DELETE` |
-| `block-doctor/keep-blocks` | Destructive, with Undo. `plugin` (plugin file). While the plugin is on, saves each dynamic block as a Custom HTML block through the fixer (revision first, one batch), refuses blocks that depend on the visitor and lists them, and never touches posts the caller cannot edit. Call again while `status` is `running` |
-| `block-doctor/put-blocks-back` | Destructive. `plugin`. Replaces the Custom HTML blocks Block Doctor made with the exact original markup, a revision first. Call again while `remaining` is above 0 |
 
 ## WP-CLI
 

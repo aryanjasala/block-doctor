@@ -1,6 +1,6 @@
 <?php
 /**
- * Abilities: scan results, the server-side scan and Undo batch for AI agents and other Abilities API clients.
+ * Abilities: read the scan results and the block usage, for AI agents and other Abilities API clients.
  *
  * @package AryanX\Axle\BlockDoctor
  */
@@ -13,8 +13,9 @@ defined( 'ABSPATH' ) || exit;
  * Registers Block Doctor's abilities on WordPress 6.9 and later.
  *
  * Whether a block is invalid is only known in the block editor's JavaScript,
- * so the abilities cover the server-side checks and the stored results. The
- * browser scan and the repair of invalid blocks need Tools > Block Doctor.
+ * so the abilities only read the stored results and the block usage. They
+ * change nothing: scans, fixes and Undo batch need Tools > Block Doctor, the
+ * REST routes or WP-CLI.
  */
 final class Abilities implements Service {
 
@@ -35,32 +36,11 @@ final class Abilities implements Service {
 	private Issues $issues;
 
 	/**
-	 * Scans.
-	 *
-	 * @var Scanner
-	 */
-	private Scanner $scanner;
-
-	/**
-	 * Undo.
-	 *
-	 * @var Fixer
-	 */
-	private Fixer $fixer;
-
-	/**
 	 * The report.
 	 *
 	 * @var Report
 	 */
 	private Report $report;
-
-	/**
-	 * Finds the posts.
-	 *
-	 * @var Posts
-	 */
-	private Posts $posts;
 
 	/**
 	 * The block usage index.
@@ -77,35 +57,20 @@ final class Abilities implements Service {
 	private Providers $providers;
 
 	/**
-	 * Keeps what a plugin's dynamic blocks show.
-	 *
-	 * @var Keeper|null
-	 */
-	private ?Keeper $keeper;
-
-	/**
 	 * Sets up the abilities.
 	 *
 	 * @param Config    $config    Defaults and limits.
-	 * @param Posts     $posts     Finds the posts.
 	 * @param Issues    $issues    Stored results.
-	 * @param Scanner   $scanner   Scans.
-	 * @param Fixer     $fixer     Undo.
 	 * @param Report    $report    The report.
 	 * @param Usage     $usage     The block usage index.
 	 * @param Providers $providers Where each block type comes from.
-	 * @param Keeper    $keeper    Keeps what a plugin's dynamic blocks show.
 	 */
-	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null ) {
+	public function __construct( Config $config, Issues $issues, Report $report, Usage $usage, Providers $providers ) {
 		$this->config    = $config;
-		$this->posts     = $posts;
 		$this->issues    = $issues;
-		$this->scanner   = $scanner;
-		$this->fixer     = $fixer;
 		$this->report    = $report;
 		$this->usage     = $usage;
 		$this->providers = $providers;
-		$this->keeper    = $keeper;
 	}
 
 	/**
@@ -132,15 +97,13 @@ final class Abilities implements Service {
 			self::CATEGORY,
 			array(
 				'label'       => __( 'Block Doctor', 'block-doctor' ),
-				'description' => __( 'Find invalid, unregistered and broken blocks across the site, see where each block type is used, and undo a batch of fixes.', 'block-doctor' ),
+				'description' => __( 'Find invalid, unregistered and broken blocks across the site, and see where each block type is used.', 'block-doctor' ),
 			)
 		);
 	}
 
 	/**
-	 * Registers the abilities: read the scan summary, the issues and block usage,
-	 * run the server scan and the usage count, keep a plugin's dynamic blocks,
-	 * put them back and undo a batch.
+	 * Registers the read-only abilities: the scan summary, the issues and block usage.
 	 */
 	public function register_abilities(): void {
 		$state  = array(
@@ -283,40 +246,6 @@ final class Abilities implements Service {
 			)
 		);
 
-		$this->ability(
-			'run-server-scan',
-			__( 'Run the server-side scan', 'block-doctor' ),
-			__( 'Runs the checks PHP can do on its own: unregistered block types, classic content, emptied posts, and references to deleted synced patterns, navigation menus and media. With post_id it checks that post now. Otherwise it checks the first batch now and the rest in the background with WP-Cron; read get-scan-summary for progress. It cannot see invalid block markup, which needs the browser scan on Tools > Block Doctor, and it fixes nothing.', 'block-doctor' ),
-			array(
-				'type'                 => 'object',
-				'properties'           => array(
-					'post_type' => array( 'type' => 'string' ),
-					'post_id'   => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-					),
-				),
-				'additionalProperties' => false,
-				'default'              => array(),
-			),
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'state'  => $state,
-					'issues' => array(
-						'type'  => 'array',
-						'items' => $issue,
-					),
-				),
-			),
-			array( $this, 'run_server_scan' ),
-			array(
-				'readonly'    => false,
-				'destructive' => false,
-				'idempotent'  => true,
-			)
-		);
-
 		$provider = array(
 			'type'       => 'object',
 			'properties' => array(
@@ -408,172 +337,6 @@ final class Abilities implements Service {
 				'idempotent' => true,
 			)
 		);
-
-		$this->ability(
-			'run-usage-index',
-			__( 'Build the block usage index', 'block-doctor' ),
-			__( 'Counts the blocks of every post, so get-block-usage has numbers. It does the first batch now and the rest in the background with WP-Cron, and it changes no post. The index keeps itself current after that, whenever a post is saved or deleted. Read get-block-usage for ready.', 'block-doctor' ),
-			array(),
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'ready'  => array( 'type' => 'boolean' ),
-					'status' => array(
-						'type' => 'string',
-						'enum' => array( 'idle', 'running', 'done' ),
-					),
-					'done'   => array( 'type' => 'integer' ),
-					'total'  => array( 'type' => 'integer' ),
-				),
-			),
-			array( $this, 'run_usage_index' ),
-			array(
-				'readonly'    => false,
-				'destructive' => false,
-				'idempotent'  => true,
-			)
-		);
-
-		$this->ability(
-			'undo-batch',
-			__( 'Undo a batch of fixes', 'block-doctor' ),
-			sprintf(
-				/* translators: %d: number of days. */
-				__( 'Puts every post fixed in a batch back to its content before the fix, from the revision saved before it. Posts edited since the fix are skipped and listed. Fixes are made on Tools > Block Doctor, and each batch can be undone for %d days. Call again while remaining is above 0.', 'block-doctor' ),
-				$this->config->undo_days()
-			),
-			array(
-				'type'                 => 'object',
-				'properties'           => array(
-					'batch_id' => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-					),
-				),
-				'required'             => array( 'batch_id' ),
-				'additionalProperties' => false,
-			),
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'batch_id'  => array( 'type' => 'integer' ),
-					'undone'    => array( 'type' => 'boolean' ),
-					'restored'  => array(
-						'type'  => 'array',
-						'items' => array( 'type' => 'integer' ),
-					),
-					'skipped'   => array(
-						'type'                 => 'object',
-						'description'          => 'Post ID => why it was left alone: edited, deleted, forbidden, nothing or revision.',
-						'additionalProperties' => array( 'type' => 'string' ),
-					),
-					'remaining' => array( 'type' => 'integer' ),
-				),
-			),
-			array( $this, 'undo_batch' ),
-			array(
-				'readonly'    => false,
-				'destructive' => true,
-				'idempotent'  => true,
-			)
-		);
-
-		$plugin = array(
-			'type'                 => 'object',
-			'properties'           => array(
-				'plugin' => array(
-					'type'        => 'string',
-					'description' => 'Plugin file, such as acme-events/acme-events.php.',
-				),
-			),
-			'required'             => array( 'plugin' ),
-			'additionalProperties' => false,
-		);
-		$this->ability(
-			'keep-blocks',
-			__( 'Keep what a plugin\'s dynamic blocks show', 'block-doctor' ),
-			__( 'While the plugin is still on, renders each of its dynamic blocks in its post and saves the output as a Custom HTML block, a revision first, as one batch that Undo batch undoes. Blocks whose output depends on the visitor (forms, carts, security tokens, user-specific output) are refused and listed. Posts the caller cannot edit are never touched. Call again while status is running.', 'block-doctor' ),
-			$plugin,
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'status'     => array(
-						'type' => 'string',
-						'enum' => array( 'running', 'done' ),
-					),
-					'total'      => array( 'type' => 'integer' ),
-					'done'       => array( 'type' => 'integer' ),
-					'kept'       => array( 'type' => 'integer' ),
-					'kept_posts' => array( 'type' => 'integer' ),
-					'batch'      => array( 'type' => 'integer' ),
-					'refused_n'  => array( 'type' => 'integer' ),
-					'refused'    => array(
-						'type'  => 'array',
-						'items' => array( 'type' => 'object' ),
-					),
-				),
-			),
-			array( $this, 'keep_blocks' ),
-			array(
-				'readonly'    => false,
-				'destructive' => true,
-				'idempotent'  => true,
-			)
-		);
-		$this->ability(
-			'put-blocks-back',
-			__( 'Put the kept blocks back', 'block-doctor' ),
-			__( 'Replaces the Custom HTML blocks Block Doctor made with the exact original block markup, in the post as it is now, a revision first. Call again while remaining is above 0.', 'block-doctor' ),
-			$plugin,
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'restored'  => array( 'type' => 'integer' ),
-					'skipped'   => array(
-						'type'                 => 'object',
-						'additionalProperties' => array( 'type' => 'string' ),
-					),
-					'remaining' => array( 'type' => 'integer' ),
-				),
-			),
-			array( $this, 'put_blocks_back' ),
-			array(
-				'readonly'    => false,
-				'destructive' => true,
-				'idempotent'  => true,
-			)
-		);
-	}
-
-	/**
-	 * Ability: keep what a plugin's dynamic blocks show.
-	 *
-	 * @param array|null $input Ability input.
-	 * @return array|\WP_Error
-	 */
-	public function keep_blocks( $input = null ) {
-		$keeper = $this->keeper ?? Plugin::instance()->keeper();
-		$input  = (array) $input;
-
-		return $keeper->step( 'plugin:' . sanitize_text_field( (string) ( $input['plugin'] ?? '' ) ) );
-	}
-
-	/**
-	 * Ability: put the kept blocks back.
-	 *
-	 * @param array|null $input Ability input.
-	 * @return array|\WP_Error
-	 */
-	public function put_blocks_back( $input = null ) {
-		$keeper = $this->keeper ?? Plugin::instance()->keeper();
-		$input  = (array) $input;
-		$result = $keeper->put_back( 'plugin:' . sanitize_text_field( (string) ( $input['plugin'] ?? '' ) ), $this->config->batch_size() * 5 );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-		$result['skipped'] = (object) $result['skipped'];
-
-		return $result;
 	}
 
 	/**
@@ -617,44 +380,6 @@ final class Abilities implements Service {
 		return array(
 			'total' => $found['total'],
 			'items' => $items,
-		);
-	}
-
-	/**
-	 * Ability: the server-side scan.
-	 *
-	 * @param array|null $input Ability input.
-	 * @return array|\WP_Error
-	 */
-	public function run_server_scan( $input = null ) {
-		$input   = (array) $input;
-		$post_id = (int) ( $input['post_id'] ?? 0 );
-
-		if ( $post_id ) {
-			$post = get_post( $post_id );
-			if ( ! $post || ! $this->posts->is_scanned( $post ) || ! current_user_can( 'edit_post', $post->ID ) ) {
-				return new \WP_Error( 'block_doctor_post', __( 'Block Doctor does not scan that post, or you cannot edit it.', 'block-doctor' ) );
-			}
-			$state = $this->scanner->state( 'server' );
-			unset( $state['cursor'] );
-
-			return array(
-				'state'  => $state,
-				'issues' => $this->scanner->scan_post( $post ),
-			);
-		}
-
-		$post_type = sanitize_key( (string) ( $input['post_type'] ?? '' ) );
-		if ( '' !== $post_type && ! in_array( $post_type, $this->config->post_types(), true ) ) {
-			return new \WP_Error( 'block_doctor_post_type', __( 'Block Doctor does not scan that post type.', 'block-doctor' ) );
-		}
-
-		$state = $this->scanner->start_server( $post_type, true );
-		unset( $state['cursor'] );
-
-		return array(
-			'state'  => $state,
-			'issues' => array(),
 		);
 	}
 
@@ -714,51 +439,6 @@ final class Abilities implements Service {
 		}
 
 		return $result;
-	}
-
-	/**
-	 * Ability: build the block usage index.
-	 *
-	 * @return array
-	 */
-	public function run_usage_index(): array {
-		$state = $this->usage->state();
-		if ( 'running' !== $state['status'] ) {
-			$this->usage->start();
-		}
-		$state = $this->usage->step();
-		if ( 'running' === $state['status'] ) {
-			wp_schedule_single_event( time(), Usage::CRON );
-		}
-
-		return array(
-			'ready'  => $this->usage->ready(),
-			'status' => $state['status'],
-			'done'   => $state['done'],
-			'total'  => $state['total'],
-		);
-	}
-
-	/**
-	 * Ability: Undo batch.
-	 *
-	 * @param array|null $input Ability input.
-	 * @return array|\WP_Error
-	 */
-	public function undo_batch( $input = null ) {
-		$input  = (array) $input;
-		$result = $this->fixer->undo( (int) ( $input['batch_id'] ?? 0 ), $this->config->batch_size() * 5 );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		return array(
-			'batch_id'  => (int) $result['batch']['id'],
-			'undone'    => (bool) $result['batch']['undone'],
-			'restored'  => array_map( 'intval', $result['batch']['restored'] ),
-			'skipped'   => (object) $result['batch']['skipped'],
-			'remaining' => (int) $result['remaining'],
-		);
 	}
 
 	/**

@@ -218,18 +218,14 @@ test.describe.serial( 'Keep what they show', () => {
 		expect( content( site.ids.page ) ).toBe( site.original.page );
 	} );
 
-	test( 'abilities: keep the blocks and put them back', async ( { rest } ) => {
+	test( 'abilities: keeping and putting back are not offered to agents', async ( { rest } ) => {
 		test.skip( ! atLeast( '6.9' ), 'The Abilities API arrived in WordPress 6.9.' );
 		const run = '/wp-abilities/v1/abilities/block-doctor';
 
-		const kept = await rest( 'DELETE', `${ run }/keep-blocks/run?input[plugin]=${ PLUGIN }` );
-		expect( kept.status ).toBe( 200 );
-		expect( kept.body ).toMatchObject( { status: 'done', kept: 3, kept_posts: 3, refused_n: 4 } );
-		expect( content( site.ids.page ) ).not.toBe( site.original.page );
-
-		const back = await rest( 'DELETE', `${ run }/put-blocks-back/run?input[plugin]=${ PLUGIN }` );
-		expect( back.status ).toBe( 200 );
-		expect( back.body ).toMatchObject( { restored: 3, remaining: 0 } );
+		for ( const name of [ 'keep-blocks', 'put-blocks-back' ] ) {
+			const gone = await rest( 'DELETE', `${ run }/${ name }/run?input[plugin]=${ PLUGIN }` );
+			expect( gone.status ).toBe( 404 );
+		}
 		expect( content( site.ids.page ) ).toBe( site.original.page );
 	} );
 

@@ -23,7 +23,7 @@ final class Config {
 	private const NEVER = array( 'attachment', 'revision', 'nav_menu_item', 'customize_changeset', 'oembed_cache', 'user_request', 'wp_global_styles', 'wp_font_family', 'wp_font_face' );
 
 	/**
-	 * Capability for the screen, the REST routes, the abilities and the dashboard widget.
+	 * Capability for the screen, the REST routes, the read-only abilities and the dashboard widget.
 	 *
 	 * @return string
 	 */

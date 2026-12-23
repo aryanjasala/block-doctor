@@ -243,7 +243,7 @@ test.describe.serial( 'Block usage', () => {
 		expect( option( 'block_doctor_usage_scan' ).status ).toBe( 'done' );
 	} );
 
-	test( 'abilities: read block usage and build the index', async ( { rest } ) => {
+	test( 'abilities: read block usage, and the index cannot be started by one', async ( { rest } ) => {
 		test.skip( ! atLeast( '6.9' ), 'The Abilities API arrived in WordPress 6.9.' );
 		const run = '/wp-abilities/v1/abilities/block-doctor';
 
@@ -259,8 +259,7 @@ test.describe.serial( 'Block usage', () => {
 		expect( posts.body.posts.find( ( post ) => post.id === ids.galleryA ).positions ).toEqual( [ [ 0, 0 ], [ 0, 1 ] ] );
 
 		const index = await rest( 'POST', `${ run }/run-usage-index/run` );
-		expect( index.status ).toBe( 200 );
-		expect( index.body ).toMatchObject( { ready: true, status: 'done' } );
+		expect( index.status ).toBe( 404 );
 	} );
 
 	test( 'people see usage only for the post types they may edit, and the report never lists a post they cannot', async ( { browser, page } ) => {

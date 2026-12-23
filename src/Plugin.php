@@ -306,7 +306,7 @@ final class Plugin {
 			new Page( $this->config, $this->report, $this->usage ),
 			new Dashboard( $this->config, $this->report ),
 			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper, $this->updates ),
-			new Abilities( $this->config, $this->posts, $this->issues, $this->scanner, $this->fixer, $this->report, $this->usage, $this->providers ),
+			new Abilities( $this->config, $this->issues, $this->report, $this->usage, $this->providers ),
 		);
 
 		foreach ( $services as $service ) {
