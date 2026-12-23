@@ -479,7 +479,11 @@ final class Command {
 		foreach ( $result['batch']['skipped'] as $post_id => $reason ) {
 			\WP_CLI::warning( sprintf( 'Skipped post %d: %s.', $post_id, self::reason( (string) $reason ) ) );
 		}
-		\WP_CLI::success( sprintf( 'Batch %d undone: %d posts restored, %d skipped.', (int) $args[0], count( $result['batch']['restored'] ), count( $result['batch']['skipped'] ) ) );
+		$message = sprintf( 'Batch %d undone: %d posts restored, %d skipped.', (int) $args[0], count( $result['batch']['restored'] ), count( $result['batch']['skipped'] ) );
+		if ( $result['batch']['skipped'] ) {
+			\WP_CLI::error( $message );
+		}
+		\WP_CLI::success( $message );
 	}
 
 	/**
@@ -515,8 +519,11 @@ final class Command {
 			\WP_CLI::error( $result->get_error_message() );
 		}
 
-		\WP_CLI::log( sprintf( '%d of %d posts rendered, %d lose text without the plugin.', $result['sampled'], $result['total'], $result['broken'] ) );
-		\WP_CLI\Utils\format_items( (string) ( $assoc_args['format'] ?? 'table' ), $result['posts'], array( 'id', 'title', 'status', 'with', 'without' ) );
+		$format = (string) ( $assoc_args['format'] ?? 'table' );
+		if ( 'table' === $format ) {
+			\WP_CLI::log( sprintf( '%d of %d posts rendered, %d lose text without the plugin.', $result['sampled'], $result['total'], $result['broken'] ) );
+		}
+		\WP_CLI\Utils\format_items( $format, $result['posts'], array( 'id', 'title', 'status', 'with', 'without' ) );
 	}
 
 	/**
@@ -677,7 +684,11 @@ final class Command {
 		foreach ( $skipped as $post_id => $reason ) {
 			\WP_CLI::warning( sprintf( 'Skipped post %d: %s.', $post_id, $reason ) );
 		}
-		\WP_CLI::success( sprintf( 'Put the blocks back in %d posts, %d skipped.', $restored, count( $skipped ) ) );
+		$message = sprintf( 'Put the blocks back in %d posts, %d skipped.', $restored, count( $skipped ) );
+		if ( $skipped ) {
+			\WP_CLI::error( $message );
+		}
+		\WP_CLI::success( $message );
 	}
 
 	/**

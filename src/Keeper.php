@@ -705,7 +705,8 @@ final class Keeper implements Service {
 		}
 
 		$stored = get_post_meta( (int) $post->ID, self::META, true );
-		update_post_meta( (int) $post->ID, self::META, array_merge( is_array( $stored ) ? $stored : array(), $originals ) );
+		// Post meta is unslashed on the way in, and block attributes are full of backslashes.
+		update_post_meta( (int) $post->ID, self::META, wp_slash( array_merge( is_array( $stored ) ? $stored : array(), $originals ) ) );
 		if ( ! in_array( (int) $run['batch'], $run['batches'], true ) ) {
 			$run['batches'][] = (int) $run['batch'];
 		}
