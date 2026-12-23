@@ -162,7 +162,8 @@ abstract class PluginTestCase extends TestCase {
 		);
 		Functions\when( 'update_post_meta' )->alias(
 			function ( $id, $key, $value ) {
-				$this->meta[ (int) $id ][ $key ] = $value;
+				// Core unslashes post meta on the way in.
+				$this->meta[ (int) $id ][ $key ] = self::deep( 'stripslashes', $value );
 				return true;
 			}
 		);
@@ -241,7 +242,7 @@ abstract class PluginTestCase extends TestCase {
 				return substr( (string) $date, 0, 16 );
 			}
 		);
-		Functions\when( 'wp_slash' )->alias( 'addslashes' );
+		Functions\when( 'wp_slash' )->alias( static fn( $value ) => self::deep( 'addslashes', $value ) );
 		Functions\when( 'wp_clear_scheduled_hook' )->alias(
 			function ( $hook ) {
 				$this->cleared[] = $hook;
@@ -275,6 +276,20 @@ abstract class PluginTestCase extends TestCase {
 				return false !== strpos( (string) $content, '<!-- wp:' );
 			}
 		);
+	}
+
+	/**
+	 * Runs a string function on every string in a value, as wp_slash() and wp_unslash() do.
+	 *
+	 * @param callable $call  String function.
+	 * @param mixed    $value Value.
+	 * @return mixed
+	 */
+	private static function deep( callable $call, $value ) {
+		if ( is_array( $value ) ) {
+			return array_map( static fn( $item ) => self::deep( $call, $item ), $value );
+		}
+		return is_string( $value ) ? $call( $value ) : $value;
 	}
 
 	/**
