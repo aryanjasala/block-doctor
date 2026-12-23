@@ -528,7 +528,8 @@ final class Issues implements Service {
 			}
 			unset( $index[ $post_id ] );
 		} else {
-			update_post_meta( $post_id, self::META, $record );
+			// Post meta is unslashed on the way in; messages and excerpts quote the content.
+			update_post_meta( $post_id, self::META, wp_slash( $record ) );
 			$kinds = array();
 			foreach ( $record['issues'] as $issue ) {
 				$kinds[ $issue['kind'] ] = ( $kinds[ $issue['kind'] ] ?? 0 ) + 1;
