@@ -19,7 +19,9 @@ test.describe.serial( 'Convert blocks tab', () => {
 
 	test.beforeEach( () => {
 		reset();
-		installEvents();
+		// Only the plugin is wanted here: its sample posts use the block too and would be counted.
+		const { ids } = installEvents();
+		wp( 'post', 'delete', ...Object.values( ids ).map( String ), '--force' );
 		id = createPost( 'Events page', BEFORE );
 		buildUsage();
 	} );
