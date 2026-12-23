@@ -479,7 +479,11 @@ final class Command {
 		foreach ( $result['batch']['skipped'] as $post_id => $reason ) {
 			\WP_CLI::warning( sprintf( 'Skipped post %d: %s.', $post_id, self::reason( (string) $reason ) ) );
 		}
-		\WP_CLI::success( sprintf( 'Batch %d undone: %d posts restored, %d skipped.', (int) $args[0], count( $result['batch']['restored'] ), count( $result['batch']['skipped'] ) ) );
+		$message = sprintf( 'Batch %d undone: %d posts restored, %d skipped.', (int) $args[0], count( $result['batch']['restored'] ), count( $result['batch']['skipped'] ) );
+		if ( $result['batch']['skipped'] ) {
+			\WP_CLI::error( $message );
+		}
+		\WP_CLI::success( $message );
 	}
 
 	/**
@@ -680,7 +684,11 @@ final class Command {
 		foreach ( $skipped as $post_id => $reason ) {
 			\WP_CLI::warning( sprintf( 'Skipped post %d: %s.', $post_id, $reason ) );
 		}
-		\WP_CLI::success( sprintf( 'Put the blocks back in %d posts, %d skipped.', $restored, count( $skipped ) ) );
+		$message = sprintf( 'Put the blocks back in %d posts, %d skipped.', $restored, count( $skipped ) );
+		if ( $skipped ) {
+			\WP_CLI::error( $message );
+		}
+		\WP_CLI::success( $message );
 	}
 
 	/**
