@@ -48,6 +48,10 @@ The **Block usage** tab on the same screen lists every block type on the site: w
 
 Deactivate or Delete a plugin that provides blocks, and Block Doctor shows a step first on the Plugins screen: "Its 3 block types are used in 212 posts", with the most affected posts and a link to the full list. You continue or cancel. Nothing is ever blocked, and WP-CLI only prints a warning line. After a bulk deactivate or a theme switch, a notice and a Site Health check link to the posts that lost their blocks, so you can fix them with the tools above.
 
+= After a plugin updates =
+
+Block Doctor remembers the version of every plugin and theme that provides blocks. When one changes, it re-checks only the posts that use that plugin's blocks, once a day or when you ask with `wp block-doctor updates --check`. If an update left posts with unregistered or broken blocks, a dismissible notice on the Plugins screen and a Site Health check name the plugin and link to the posts, ready for the fix preview.
+
 = Keep what a plugin's dynamic blocks show =
 
 A dynamic block has no saved HTML: the plugin's code draws it every time the page loads. Switch the plugin off and the block shows nothing, and no tool can convert it afterwards. So the step says how many of the plugin's block types in use are dynamic, and, while the plugin is on, offers **Keep what they show, then deactivate**. Each dynamic block is rendered in its own post and saved as a Custom HTML block, with a revision first and one batch that Undo batch undoes. Blocks that show different things to different visitors (forms, carts, security tokens, anything that changes for a logged-in user) are refused, left as they are and listed with the reason. Posts you cannot edit are never touched. Turn the plugin back on and a notice offers **Put the blocks back**: the exact original block markup returns, and edits made since stay.
