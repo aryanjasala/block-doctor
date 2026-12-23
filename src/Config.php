@@ -340,6 +340,20 @@ final class Config {
 	}
 
 	/**
+	 * Most posts one removal preview renders, with and without the plugin's blocks.
+	 *
+	 * @return int
+	 */
+	public function preview_posts(): int {
+		/**
+		 * Filters how many posts a removal preview renders twice. The posts that use the plugin's blocks most are rendered first.
+		 *
+		 * @param int $posts Default 10, from 1 to 100.
+		 */
+		return max( 1, min( 100, (int) apply_filters( 'block_doctor_preview_posts', 10 ) ) );
+	}
+
+	/**
 	 * Capability to convert one block type to another across the site. Each post also needs `edit_post`.
 	 *
 	 * @return string

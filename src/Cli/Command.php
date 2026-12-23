@@ -14,6 +14,7 @@ use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
 use AryanX\Axle\BlockDoctor\Keeper;
 use AryanX\Axle\BlockDoctor\Plugin;
+use AryanX\Axle\BlockDoctor\Preview;
 use AryanX\Axle\BlockDoctor\Providers;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Scanner;
@@ -95,6 +96,13 @@ final class Command {
 	private ?Keeper $keeper;
 
 	/**
+	 * Previews a plugin removal.
+	 *
+	 * @var Preview|null
+	 */
+	private ?Preview $preview;
+
+	/**
 	 * Converts one block type to another.
 	 *
 	 * @var Converter|null
@@ -120,10 +128,11 @@ final class Command {
 	 * @param Usage     $usage     The block usage index.
 	 * @param Providers $providers Where each block type comes from.
 	 * @param Keeper    $keeper    Keeps what a plugin's dynamic blocks show.
+	 * @param Preview   $preview   Previews a plugin removal.
 	 * @param Converter $converter Converts one block type to another.
 	 * @param Updates   $updates   Checks the posts after an update.
 	 */
-	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null, ?Converter $converter = null, ?Updates $updates = null ) {
+	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null, ?Preview $preview = null, ?Converter $converter = null, ?Updates $updates = null ) {
 		$this->updates   = $updates;
 		$this->config    = $config;
 		$this->issues    = $issues;
@@ -134,6 +143,7 @@ final class Command {
 		$this->usage     = $usage;
 		$this->providers = $providers;
 		$this->keeper    = $keeper;
+		$this->preview   = $preview;
 		$this->converter = $converter;
 	}
 
@@ -470,6 +480,43 @@ final class Command {
 			\WP_CLI::warning( sprintf( 'Skipped post %d: %s.', $post_id, self::reason( (string) $reason ) ) );
 		}
 		\WP_CLI::success( sprintf( 'Batch %d undone: %d posts restored, %d skipped.', (int) $args[0], count( $result['batch']['restored'] ), count( $result['batch']['skipped'] ) ) );
+	}
+
+	/**
+	 * Shows what the posts that use a plugin's blocks would look like without them.
+	 *
+	 * Renders a sample of the posts twice, as they are and with the plugin's
+	 * block types left out, the way switching it off would leave them, and says
+	 * which posts lose text. Nothing is saved. Needs a user: pass --user.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <plugin>
+	 * : Plugin file, such as acme-events/acme-events.php, or its folder name.
+	 *
+	 * [--format=<format>]
+	 * : `table` (default), `json` or `csv`.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp block-doctor preview acme-events --user=admin
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 */
+	public function preview( array $args, array $assoc_args ): void {
+		$key     = $this->plugin_key( (string) $args[0] );
+		$preview = $this->preview ?? Plugin::instance()->preview();
+		if ( ! get_current_user_id() ) {
+			\WP_CLI::error( 'Pass --user=<administrator>, so each post is checked against what that user may edit.' );
+		}
+		$result = $preview->run( $key );
+		if ( is_wp_error( $result ) ) {
+			\WP_CLI::error( $result->get_error_message() );
+		}
+
+		\WP_CLI::log( sprintf( '%d of %d posts rendered, %d lose text without the plugin.', $result['sampled'], $result['total'], $result['broken'] ) );
+		\WP_CLI\Utils\format_items( (string) ( $assoc_args['format'] ?? 'table' ), $result['posts'], array( 'id', 'title', 'status', 'with', 'without' ) );
 	}
 
 	/**

@@ -39,6 +39,7 @@ After a migration, a block plugin update or a plugin removal, posts open with "T
 - **Undo batch** restores every post from the revision saved before its fix, and skips posts edited since
 - **Block usage**: every block type on the site, who provides it (WordPress, a plugin, a theme or unknown), how many posts use it, how often and where in each post, with search, filters and a CSV download
 - **A warning before you switch a plugin off**: Deactivate and Delete on the Plugins screen show "Its 3 block types are used in 212 posts" with the most affected posts and a link to the full list, then Continue or Cancel. A notice and a Site Health test follow when blocks are left behind
+- **Preview a plugin removal**: render the posts that use a plugin's blocks twice, as they are and with the plugin's block types left out, and see which posts lose text, before you switch it off. Nothing is saved
 - **A check after every update**: when a plugin or theme that provides blocks is updated, the posts that use its blocks are checked in the background, and the ones that now have a broken block are named in a notice, in Site Health and on WP-CLI
 - **Keep what a plugin's dynamic blocks show**: before you switch the plugin off, each of its dynamic blocks is saved as the HTML it shows today, with a revision, an Undo batch, and **Put the blocks back** after. Blocks that depend on the visitor (forms, carts, security tokens, user-specific output) are refused and listed
 - **Convert one block type to another**: map an old plugin's block to a dynamic block such as Query Loop or Latest Posts across every post you can edit, with rules for renaming, setting and dropping attributes, a before and after preview, a revision first, and one batch that Undo batch undoes
@@ -69,6 +70,7 @@ wp block-doctor usage --filter=unregistered
 wp block-doctor usage --block=acme/gallery --format=csv
 wp block-doctor batches
 wp block-doctor undo-batch 3
+wp block-doctor preview acme-events --user=admin
 wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts"}'
 ```
 
@@ -117,6 +119,7 @@ src/
 ├── Usage.php              the block usage index
 ├── Providers.php          which plugin or theme provides a block type
 ├── Deactivation.php       warnings before a plugin or theme is switched off
+├── Preview.php            a plugin removal rendered before it happens
 ├── Scanner.php            browser scan progress, server scan, WP-Cron
 ├── Issues.php             stored results and the index
 ├── Fixer.php              saving fixes and Undo batch

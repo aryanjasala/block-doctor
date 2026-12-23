@@ -16,6 +16,7 @@ use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
 use AryanX\Axle\BlockDoctor\Keeper;
 use AryanX\Axle\BlockDoctor\Posts;
+use AryanX\Axle\BlockDoctor\Preview;
 use AryanX\Axle\BlockDoctor\Providers;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Scanner;
@@ -112,6 +113,13 @@ final class Controller implements Service {
 	private Keeper $keeper;
 
 	/**
+	 * Previews a plugin removal.
+	 *
+	 * @var Preview|null
+	 */
+	private ?Preview $preview;
+
+	/**
 	 * Converts one block type to another.
 	 *
 	 * @var Converter|null
@@ -132,9 +140,10 @@ final class Controller implements Service {
 	 * @param Providers    $providers    Where each block type comes from.
 	 * @param Deactivation $deactivation Warnings before a plugin is turned off.
 	 * @param Keeper       $keeper       Keeps what a plugin's dynamic blocks show.
+	 * @param Preview      $preview      Previews a plugin removal.
 	 * @param Converter    $converter    Converts one block type to another.
 	 */
-	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper, ?Converter $converter = null ) {
+	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper, ?Preview $preview = null, ?Converter $converter = null ) {
 		$this->config       = $config;
 		$this->posts        = $posts;
 		$this->issues       = $issues;
@@ -146,6 +155,7 @@ final class Controller implements Service {
 		$this->providers    = $providers;
 		$this->deactivation = $deactivation;
 		$this->keeper       = $keeper;
+		$this->preview      = $preview;
 		$this->converter    = $converter;
 	}
 
@@ -434,6 +444,17 @@ final class Controller implements Service {
 
 		register_rest_route(
 			self::NAMESPACE,
+			'/preview',
+			array(
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_preview' ),
+				'permission_callback' => $allowed,
+				'args'                => array( 'provider' => $provider ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
 			'/convert',
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
@@ -498,6 +519,21 @@ final class Controller implements Service {
 	 */
 	public function keep( $request ) {
 		$result = $this->keeper->step( (string) $request->get_param( 'provider' ), (bool) $request->get_param( 'restart' ) );
+
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	/**
+	 * GET /preview: the sample posts of a plugin or theme rendered with and without its blocks.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function get_preview( $request ) {
+		if ( ! $this->preview ) {
+			return new \WP_Error( 'block_doctor_preview', __( 'The preview is not available.', 'block-doctor' ), array( 'status' => 500 ) );
+		}
+		$result = $this->preview->run( (string) $request->get_param( 'provider' ) );
 
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}

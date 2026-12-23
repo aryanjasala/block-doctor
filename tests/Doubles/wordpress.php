@@ -67,6 +67,19 @@ if ( ! class_exists( 'WP_Block_Type_Registry' ) ) {
 			return self::$instance ?? ( self::$instance = new self() );
 		}
 
+		public function unregister( $name ) {
+			self::$names = array_values( array_diff( self::$names, array( $name ) ) );
+			return true;
+		}
+
+		public function register( $type ) {
+			$name = is_object( $type ) ? $type->name : (string) $type;
+			if ( ! in_array( $name, self::$names, true ) ) {
+				self::$names[] = $name;
+			}
+			return $type;
+		}
+
 		public function is_registered( $name ) {
 			return in_array( $name, self::$names, true );
 		}
