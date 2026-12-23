@@ -98,13 +98,28 @@ final class Page implements Service {
 	}
 
 	/**
-	 * Which tab is open: `scan` or `usage`.
+	 * Which tab is asked for: `scan`, `usage` or `convert`.
+	 *
+	 * Use current_tab() to get the one the person may see.
 	 *
 	 * @return string
 	 */
 	public static function tab(): string {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Chooses what to show, changes nothing.
-		return isset( $_GET['tab'] ) && 'usage' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ? 'usage' : 'scan';
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+
+		return in_array( $tab, array( 'usage', 'convert' ), true ) ? $tab : 'scan';
+	}
+
+	/**
+	 * The tab to show: the Convert tab only for people who may convert blocks.
+	 *
+	 * @return string
+	 */
+	public function current_tab(): string {
+		$tab = self::tab();
+
+		return 'convert' === $tab && ! $this->config->can_convert() ? 'scan' : $tab;
 	}
 
 	/**
@@ -175,6 +190,11 @@ final class Page implements Service {
 				'id'      => 'usage',
 				'title'   => __( 'Block usage', 'block-doctor' ),
 				'content' => '<p>' . __( 'The Block usage tab counts the posts and uses of every block type. Choose a row to see the posts, with the position of the block in each. Use the filters to find blocks that are unregistered, or registered and not used.', 'block-doctor' ) . '</p>',
+			),
+			array(
+				'id'      => 'convert',
+				'title'   => __( 'Convert blocks', 'block-doctor' ),
+				'content' => '<p>' . __( 'The Convert blocks tab turns every block of one type into another. Enter the two block names and, if the attributes differ, a rule for them. Choose Preview to see each post before and after. Apply saves a revision for every post and makes one batch that Undo batch undoes. It needs the block usage index.', 'block-doctor' ) . '</p>',
 			),
 			array(
 				'id'      => 'switch-off',
@@ -261,7 +281,8 @@ final class Page implements Service {
 			'serverBlocks'   => $registered,
 			// PHP date format for wp.date.dateI18n(), which also uses the site's time zone.
 			'dateFormat'     => $this->config->date_format(),
-			'tab'            => self::tab(),
+			'tab'            => $this->current_tab(),
+			'canConvert'     => $this->config->can_convert(),
 			'usageUrl'       => add_query_arg( array( 'tab' => 'usage' ), self::url() ),
 			'stepsDismissed' => (bool) get_user_meta( get_current_user_id(), self::STEPS_META, true ),
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Chooses a filter, changes nothing.
@@ -302,15 +323,20 @@ final class Page implements Service {
 		<div class="wrap axle-ui bdr-wrap">
 			<h1 class="wp-heading-inline"><?php esc_html_e( 'Block Doctor', 'block-doctor' ); ?></h1>
 			<hr class="wp-header-end">
-			<?php $tab = self::tab(); ?>
+			<?php $tab = $this->current_tab(); ?>
 			<nav class="nav-tab-wrapper bdr-nav" aria-label="<?php esc_attr_e( 'Block Doctor views', 'block-doctor' ); ?>">
 				<a class="nav-tab<?php echo 'scan' === $tab ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( self::url() ); ?>"<?php echo 'scan' === $tab ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Scan and fix', 'block-doctor' ); ?></a>
 				<a class="nav-tab<?php echo 'usage' === $tab ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array( 'tab' => 'usage' ), self::url() ) ); ?>"<?php echo 'usage' === $tab ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Block usage', 'block-doctor' ); ?></a>
+				<?php if ( $this->config->can_convert() ) : ?>
+					<a class="nav-tab<?php echo 'convert' === $tab ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array( 'tab' => 'convert' ), self::url() ) ); ?>"<?php echo 'convert' === $tab ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Convert blocks', 'block-doctor' ); ?></a>
+				<?php endif; ?>
 			</nav>
 			<p class="axle-intro bdr-intro">
 				<?php
 				if ( 'usage' === $tab ) {
 					esc_html_e( 'Every block type on the site, who provides it, and which posts use it. Check this before you turn a plugin off.', 'block-doctor' );
+				} elseif ( 'convert' === $tab ) {
+					esc_html_e( 'Turn every block of one type into another type, in the posts you can edit. You see the change first, each post is saved as a revision, and a whole run can be undone.', 'block-doctor' );
 				} else {
 					esc_html_e( 'Finds blocks the editor would flag as invalid, block types no plugin registers any more, classic content and broken references, in every post, page, pattern and template. Fixes are previewed first, saved as revisions, and a whole batch can be undone.', 'block-doctor' );
 				}

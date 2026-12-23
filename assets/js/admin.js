@@ -24,7 +24,7 @@
 	const el = wp.element.createElement;
 	const { Fragment, useEffect, useMemo, useRef, useState } = wp.element;
 	const { __, _n, sprintf } = wp.i18n;
-	const { Button, CheckboxControl, Modal, Notice, SelectControl } = wp.components;
+	const { Button, CheckboxControl, Modal, Notice, SelectControl, TextControl, TextareaControl } = wp.components;
 	const { addQueryArgs } = wp.url;
 	const ROUTE = '/block-doctor/v1';
 
@@ -1572,6 +1572,242 @@
 		);
 	}
 
+	/**
+	 * The Convert blocks tab: two block names and a rule for the attributes, a preview with a diff for the first
+	 * posts, and an apply that runs in steps as one batch.
+	 *
+	 * @param {Object}   props           Props.
+	 * @param {Function} props.setNotice Shows a notice.
+	 * @param {Function} props.onUndo    Undoes a batch.
+	 * @param {Function} props.onDone    Called after a run, to reload the batches.
+	 */
+	function ConvertPanel( { setNotice, onUndo, onDone } ) {
+		const [ form, setForm ] = useState( { from: '', to: '', rename: '', set: '', drop: '', keepHtml: false } );
+		const [ preview, setPreview ] = useState( null );
+		const [ error, setError ] = useState( '' );
+		const [ busy, setBusy ] = useState( '' );
+		const [ confirming, setConfirming ] = useState( false );
+		const applyButton = useRef( null );
+		const change = ( key ) => ( value ) => {
+			setForm( ( old ) => Object.assign( {}, old, { [ key ]: value } ) );
+			setPreview( null );
+			setConfirming( false );
+		};
+		const rule = () => core.buildRule( form );
+		const names = Array.from( new Set( [ ...serverBlocks ] ) ).sort();
+
+		async function show() {
+			setBusy( 'preview' );
+			setError( '' );
+			setPreview( null );
+			setConfirming( false );
+			try {
+				const result = await request( 'POST', '/convert', { rule: rule() } );
+				setPreview( result );
+				speak(
+					sprintf(
+						/* translators: 1: blocks, 2: posts. */
+						__( '%1$s blocks in %2$s posts would change.', 'block-doctor' ),
+						result.blocks,
+						result.total
+					),
+					'polite'
+				);
+			} catch ( caught ) {
+				setError( errorMessage( caught ) );
+			}
+			setBusy( '' );
+		}
+
+		async function apply() {
+			setBusy( 'apply' );
+			setError( '' );
+			let batch = 0;
+			let after = 0;
+			let posts = 0;
+			let blocks = 0;
+			const skipped = [];
+			try {
+				let run;
+				do {
+					run = await request( 'POST', '/convert', { rule: rule(), apply: true, batch, after } );
+					batch = run.batch;
+					after = run.cursor;
+					posts += run.converted;
+					blocks += run.blocks;
+					skipped.push( ...run.skipped );
+				} while ( ! run.done );
+			} catch ( caught ) {
+				setError( errorMessage( caught ) );
+				setBusy( '' );
+				setConfirming( false );
+				if ( batch ) {
+					setNotice( {
+						status: 'warning',
+						text: sprintf(
+							/* translators: 1: posts, 2: batch number. */
+							_n( 'The run stopped after %1$s post, saved in batch #%2$s.', 'The run stopped after %1$s posts, saved in batch #%2$s.', posts, 'block-doctor' ),
+							posts,
+							batch
+						),
+						actions: [ { label: __( 'Undo batch', 'block-doctor' ), onClick: () => onUndo( batch ) } ],
+					} );
+					onDone();
+				}
+				return;
+			}
+			setBusy( '' );
+			setConfirming( false );
+			setPreview( null );
+			let text = sprintf(
+				/* translators: 1: blocks, 2: posts, 3: batch number. */
+				_n( 'Converted %1$s block in %2$s post, saved in batch #%3$s. Each post has a revision.', 'Converted %1$s blocks in %2$s posts, saved in batch #%3$s. Each post has a revision.', blocks, 'block-doctor' ),
+				blocks,
+				posts,
+				batch
+			);
+			if ( skipped.length ) {
+				text +=
+					' ' +
+					sprintf(
+						/* translators: %s: list of posts with the reason each was left alone. */
+						__( 'Left alone: %s.', 'block-doctor' ),
+						skipped.map( ( entry ) => '#' + entry.id + ' (' + entry.reason + ')' ).join( ', ' )
+					);
+			}
+			setNotice( {
+				status: skipped.length ? 'warning' : 'success',
+				text,
+				actions: posts ? [ { label: __( 'Undo batch', 'block-doctor' ), onClick: () => onUndo( batch ) } ] : [],
+			} );
+			onDone();
+		}
+
+		const ready = form.from.trim() && form.to.trim();
+		const needsIndex = error && /usage index/i.test( error );
+
+		return el(
+			Fragment,
+			null,
+			el(
+				'div',
+				{ className: 'axle-card bdr-panel bdr-convert' },
+				el( 'h2', { className: 'axle-card__title' }, __( 'Convert one block type to another', 'block-doctor' ) ),
+				el( 'p', { className: 'description' }, __( 'Every block of the first type, in the posts you can edit, becomes the second type. The target must be a registered dynamic block, or the same markup under a new name.', 'block-doctor' ) ),
+				el(
+					'form',
+					{
+						className: 'bdr-convert-form',
+						onSubmit: ( event ) => {
+							event.preventDefault();
+							if ( ready && ! busy ) {
+								show();
+							}
+						},
+					},
+					el( TextControl, { __nextHasNoMarginBottom: true, __next40pxDefaultSize: true, className: 'bdr-convert-from', label: __( 'Convert blocks of type', 'block-doctor' ), help: __( 'A block name such as acme/events.', 'block-doctor' ), value: form.from, onChange: change( 'from' ) } ),
+					el( TextControl, { __nextHasNoMarginBottom: true, __next40pxDefaultSize: true, className: 'bdr-convert-to', label: __( 'Into blocks of type', 'block-doctor' ), help: __( 'A block name such as core/latest-posts. Its plugin must be on.', 'block-doctor' ), value: form.to, list: 'bdr-convert-names', onChange: change( 'to' ) } ),
+					el( 'datalist', { id: 'bdr-convert-names' }, names.map( ( name ) => el( 'option', { key: name, value: name } ) ) ),
+					el( TextareaControl, { __nextHasNoMarginBottom: true, className: 'bdr-convert-rename', label: __( 'Rename attributes (optional)', 'block-doctor' ), help: __( 'One per line, old name = new name. For example: count = postsToShow', 'block-doctor' ), value: form.rename, rows: 3, onChange: change( 'rename' ) } ),
+					el( TextareaControl, { __nextHasNoMarginBottom: true, className: 'bdr-convert-set', label: __( 'Set attributes (optional)', 'block-doctor' ), help: __( 'One per line, name = value. Numbers, true and false are read as such. For example: displayPostDate = true', 'block-doctor' ), value: form.set, rows: 3, onChange: change( 'set' ) } ),
+					el( TextControl, { __nextHasNoMarginBottom: true, __next40pxDefaultSize: true, className: 'bdr-convert-drop', label: __( 'Remove attributes (optional)', 'block-doctor' ), help: __( 'Names separated by commas.', 'block-doctor' ), value: form.drop, onChange: change( 'drop' ) } ),
+					el( CheckboxControl, { __nextHasNoMarginBottom: true, className: 'bdr-convert-keep', label: __( 'Keep the saved HTML as it is', 'block-doctor' ), help: __( 'For a block that only changes its name and saves the same markup.', 'block-doctor' ), checked: form.keepHtml, onChange: change( 'keepHtml' ) } ),
+					el(
+						'div',
+						{ className: 'axle-actions bdr-actions' },
+						el( Button, { variant: 'secondary', className: 'bdr-convert-preview', type: 'submit', isBusy: busy === 'preview', disabled: ! ready || !! busy }, __( 'Preview the change', 'block-doctor' ) ),
+						busy === 'preview' ? el( 'span', { className: 'spinner is-active bdr-spinner' } ) : null
+					)
+				),
+				error
+					? el(
+							Notice,
+							{ status: 'error', isDismissible: false, className: 'bdr-convert-error' },
+							error,
+							needsIndex ? [ ' ', el( 'a', { key: 'usage', href: data.usageUrl }, __( 'Build it on the Block usage tab.', 'block-doctor' ) ) ] : null
+					  )
+					: null
+			),
+			preview
+				? el(
+						'div',
+						{ className: 'axle-card bdr-panel bdr-convert-preview-card' },
+						el( 'h2', { className: 'axle-card__title' }, __( 'What would change', 'block-doctor' ) ),
+						preview.total
+							? el(
+									Fragment,
+									null,
+									el(
+										'p',
+										{ className: 'bdr-convert-summary', role: 'status' },
+										sprintf(
+											/* translators: 1: number of blocks, 2: number of posts. */
+											_n( '%1$s block in %2$s post would change.', '%1$s blocks in %2$s posts would change.', preview.total, 'block-doctor' ),
+											preview.blocks,
+											preview.total
+										),
+										preview.skipped
+											? ' ' +
+											  sprintf(
+													/* translators: %s: number of posts. */
+													_n( '%s post would be left alone, because saving it would rewrite other markup too.', '%s posts would be left alone, because saving it would rewrite other markup too.', preview.skipped, 'block-doctor' ),
+													preview.skipped
+											  )
+											: ''
+									),
+									el(
+										'ul',
+										{ className: 'bdr-preview-list' },
+										preview.posts.map( ( item ) => el( ConvertItem, { key: item.id, item } ) )
+									),
+									preview.total > preview.posts.length
+										? el(
+												'p',
+												{ className: 'description' },
+												sprintf(
+													/* translators: 1: posts shown, 2: all posts. */
+													__( 'Showing the first %1$s of %2$s posts.', 'block-doctor' ),
+													preview.posts.length,
+													preview.total
+												)
+										  )
+										: null,
+									confirming
+										? el(
+												Confirm,
+												{ id: 'bdr-convert-confirm', label: __( 'Convert the blocks', 'block-doctor' ), onConfirm: apply, onCancel: () => setConfirming( false ), returnFocus: applyButton, busy: busy === 'apply' },
+												sprintf(
+													/* translators: 1: number of blocks, 2: number of posts. */
+													_n( 'Convert %1$s block in %2$s post? Each post keeps a revision, and Undo batch puts them back.', 'Convert %1$s blocks in %2$s posts? Each post keeps a revision, and Undo batch puts them back.', preview.total, 'block-doctor' ),
+													preview.blocks,
+													preview.total
+												)
+										  )
+										: el( Button, { variant: 'primary', className: 'bdr-convert-apply', ref: applyButton, onClick: () => setConfirming( true ) }, __( 'Convert the blocks', 'block-doctor' ) )
+							  )
+							: el( 'div', { className: 'axle-empty bdr-convert-none' }, el( 'p', null, __( 'No post you can edit has a block of that type, so nothing would change.', 'block-doctor' ) ) )
+				  )
+				: null
+		);
+	}
+
+	function ConvertItem( { item } ) {
+		const [ open, setOpen ] = useState( false );
+		return el(
+			'li',
+			{ className: 'bdr-preview-item', 'data-post': item.id },
+			el(
+				'div',
+				{ className: 'bdr-preview-head' },
+				el( 'strong', null, item.title || sprintf( /* translators: %d: post ID. */ __( 'Post #%d', 'block-doctor' ), item.id ) ),
+				' ',
+				el( 'span', { className: 'bdr-chip' }, sprintf( /* translators: %d: number of blocks. */ _n( '%d block', '%d blocks', item.count, 'block-doctor' ), item.count ) ),
+				el( Button, { variant: 'link', className: 'bdr-toggle-diff', 'aria-expanded': open, onClick: () => setOpen( ! open ) }, open ? __( 'Hide changes', 'block-doctor' ) : __( 'Show changes', 'block-doctor' ) )
+			),
+			open ? el( Diff, { before: item.before, after: item.after } ) : null
+		);
+	}
+
 	/** The Block usage tab. */
 	function UsagePanel( { setNotice } ) {
 		const [ filter, setFilter ] = useState( '' );
@@ -1948,6 +2184,16 @@
 
 		if ( data.tab === 'usage' ) {
 			return el( Fragment, null, notices, el( UsagePanel, { setNotice } ) );
+		}
+
+		if ( data.tab === 'convert' ) {
+			return el(
+				Fragment,
+				null,
+				notices,
+				el( ConvertPanel, { setNotice, onUndo: undo, onDone: () => setVersion( ( n ) => n + 1 ) } ),
+				el( Batches, { batches, error: batchError, undoing, onUndo: undo, onRetry: loadBatches } )
+			);
 		}
 
 		return el(

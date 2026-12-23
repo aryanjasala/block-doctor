@@ -384,3 +384,22 @@
 .bdr-wrap .components-notice__action.is-secondary {
 	color: var(--axle-info-text);
 }
+
+/* Convert blocks tab: a stack of fields, as wide as a settings form. */
+.bdr-convert-form {
+	display: grid;
+	gap: 16px;
+	max-width: 640px;
+}
+
+.bdr-convert-form .components-base-control {
+	max-width: 100%;
+}
+
+.bdr-convert-error {
+	margin: 16px 0 0;
+}
+
+.bdr-convert-summary {
+	margin-top: 0;
+}

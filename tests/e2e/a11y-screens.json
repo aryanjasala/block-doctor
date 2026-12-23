@@ -625,6 +625,54 @@
           "call": "reset"
         }
       ]
+    },
+    {
+      "name": "Convert blocks tab with a preview",
+      "setup": [
+        {
+          "js": "seed.js",
+          "call": "reset"
+        },
+        {
+          "js": "seed.js",
+          "call": "installEvents"
+        },
+        {
+          "js": "seed.js",
+          "call": "createPost",
+          "args": [
+            "Events page",
+            "<!-- wp:acme/events {\"count\":3} /-->"
+          ]
+        },
+        {
+          "js": "seed.js",
+          "call": "buildUsage"
+        }
+      ],
+      "url": "/wp-admin/tools.php?page=block-doctor&tab=convert",
+      "steps": [
+        {
+          "fill": ".bdr-convert-from input",
+          "value": "acme/events"
+        },
+        {
+          "fill": ".bdr-convert-to input",
+          "value": "core/latest-posts"
+        },
+        {
+          "click": ".bdr-convert-preview"
+        },
+        {
+          "waitFor": ".bdr-preview-item"
+        }
+      ],
+      "cleanup": [
+        {
+          "js": "seed.js",
+          "call": "reset"
+        }
+      ]
     }
   ],
   "skip": {}

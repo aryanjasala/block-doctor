@@ -54,7 +54,7 @@ Before you switch a plugin off, `wp block-doctor preview acme-events --user=admi
 
 = Convert one block type to another =
 
-You replace an old plugin's list block with core's Latest Posts and 300 posts use the old one. Run `wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts","rename":{"count":"postsToShow"}}'` to preview, add `--apply` to save. The target must be a dynamic block, or the rule says `keep_html` when the markup is the same. Each post gets a revision first, only posts you can edit change, and one batch undoes the whole run.
+You replace an old plugin's list block with core's Latest Posts and 300 posts use the old one. Open the Convert blocks tab on Tools > Block Doctor, or run `wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts","rename":{"count":"postsToShow"}}'` to preview, add `--apply` to save. The tab shows a diff for each post before anything is saved and has Undo batch afterwards. The target must be a dynamic block, or the rule says `keep_html` when the markup is the same. Each post gets a revision first, only posts you can edit change, and one batch undoes the whole run.
 
 = After a plugin updates =
 
