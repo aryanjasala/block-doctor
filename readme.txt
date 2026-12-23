@@ -4,7 +4,7 @@ Tags: blocks, block editor, gutenberg, migration, repair
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,18 @@ No. It stores the issues of each post and a count of the block types it uses in 
 7. After keeping: what was saved as HTML, with Undo batch, and the blocks that were refused because they depend on the visitor.
 
 == Changelog ==
+
+= 1.2.0 =
+* New: preview a removal from the Deactivate step
+* Fix: abilities only read, nothing that changes posts
+* New: convert blocks from a tab with a diff and Undo
+* New: preview a plugin removal on the posts that use it
+* New: convert one block type to another with undo
+* New: catch block breakage after a plugin update
+* Fix: undo a batch puts back only the post content
+* Fix: only people who may switch plugins off can keep blocks
+* Fix: keep block usage in one row per post
+* Fix: say when a scan did not check every post
 
 = 1.1.0 =
 * New: wrap long code values on small screens
