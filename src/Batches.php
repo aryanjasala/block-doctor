@@ -150,7 +150,8 @@ final class Batches {
 		}
 
 		if ( $all ) {
-			update_post_meta( $post_id, self::UNDO_META, $all );
+			// Post meta is unslashed on the way in; the data can hold the post content.
+			update_post_meta( $post_id, self::UNDO_META, wp_slash( $all ) );
 		} else {
 			delete_post_meta( $post_id, self::UNDO_META );
 		}
