@@ -135,6 +135,25 @@ if ( ! class_exists( 'WP_CLI' ) ) {
 			self::$warnings[] = (string) $message;
 		}
 
+		/** @var string[] What would reach stdout. */
+		public static $out = array();
+
+		public static function line( $message = '' ) {
+			self::$out[] = (string) $message;
+		}
+
+		public static function log( $message ) {
+			self::$out[] = (string) $message;
+		}
+
+		public static function success( $message ) {
+			self::$out[] = 'Success: ' . $message;
+		}
+
+		public static function error( $message ) {
+			throw new \RuntimeException( (string) $message );
+		}
+
 		public static function add_command() {
 		}
 	}
