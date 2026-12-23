@@ -41,6 +41,7 @@ After a migration, a block plugin update or a plugin removal, posts open with "T
 - **A warning before you switch a plugin off**: Deactivate and Delete on the Plugins screen show "Its 3 block types are used in 212 posts" with the most affected posts and a link to the full list, then Continue or Cancel. A notice and a Site Health test follow when blocks are left behind
 - **A check after every update**: when a plugin or theme that provides blocks is updated, the posts that use its blocks are checked in the background, and the ones that now have a broken block are named in a notice, in Site Health and on WP-CLI
 - **Keep what a plugin's dynamic blocks show**: before you switch the plugin off, each of its dynamic blocks is saved as the HTML it shows today, with a revision, an Undo batch, and **Put the blocks back** after. Blocks that depend on the visitor (forms, carts, security tokens, user-specific output) are refused and listed
+- **Convert one block type to another**: map an old plugin's block to a dynamic block such as Query Loop or Latest Posts across every post you can edit, with rules for renaming, setting and dropping attributes, a before and after preview, a revision first, and one batch that Undo batch undoes
 - **A Hidden view** in the report for blocks hidden with block visibility: hidden on every screen, or hidden with CSS on some screens while the text still ships in the HTML
 - **CSV download**, a **dashboard widget**, a **Site Health** check, **WP-CLI**, **abilities** for AI agents, and PHP and JavaScript hooks for every default and event
 
@@ -68,6 +69,7 @@ wp block-doctor usage --filter=unregistered
 wp block-doctor usage --block=acme/gallery --format=csv
 wp block-doctor batches
 wp block-doctor undo-batch 3
+wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts"}'
 ```
 
 Invalid markup needs the browser, so finding and fixing it happens on **Tools > Block Doctor**.
@@ -118,6 +120,7 @@ src/
 ├── Scanner.php            browser scan progress, server scan, WP-Cron
 ├── Issues.php             stored results and the index
 ├── Fixer.php              saving fixes and Undo batch
+├── Converter.php          converting one block type to another
 ├── Batches.php            fix batches
 ├── Report.php             summary, CSV and WP-CLI rows
 ├── Rest/Controller.php    routes for the screen

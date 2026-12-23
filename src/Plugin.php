@@ -105,6 +105,13 @@ final class Plugin {
 	private Keeper $keeper;
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @var Converter
+	 */
+	private Converter $converter;
+
+	/**
 	 * Checks the posts after a plugin or theme with blocks was updated.
 	 *
 	 * @var Updates
@@ -155,6 +162,7 @@ final class Plugin {
 		$this->usage        = new Usage( $this->config, $this->posts, $this->providers );
 		$this->deactivation = new Deactivation( $this->config, $this->usage, $this->providers );
 		$this->keeper       = new Keeper( $this->config, $this->posts, $this->providers, $this->batches, $this->fixer, $this->usage );
+		$this->converter    = new Converter( $this->config, $this->usage, $this->batches, $this->fixer );
 		$this->updates      = new Updates( $this->config, $this->posts, $this->issues, $this->scanner, $this->usage, $this->providers );
 	}
 
@@ -249,6 +257,15 @@ final class Plugin {
 	}
 
 	/**
+	 * Converts one block type to another.
+	 *
+	 * @return Converter
+	 */
+	public function converter(): Converter {
+		return $this->converter;
+	}
+
+	/**
 	 * Checks the posts after a plugin or theme with blocks was updated.
 	 *
 	 * @return Updates
@@ -268,7 +285,7 @@ final class Plugin {
 			$this->deactivation,
 			$this->keeper,
 			$this->updates,
-			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper ),
+			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper, $this->converter ),
 			new Page( $this->config, $this->report, $this->usage ),
 			new Dashboard( $this->config, $this->report ),
 			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper, $this->updates ),
@@ -280,7 +297,7 @@ final class Plugin {
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->updates ) );
+			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->converter, $this->updates ) );
 		}
 	}
 }

@@ -87,6 +87,20 @@ Every block that was replaced is kept word for word in the post's `_block_doctor
 
 Kept blocks are frozen: they show what they showed then and no longer follow the plugin. Blocks inside a synced pattern are rendered in the pattern's own context. The step is not offered on the network Plugins screen, because content is per site.
 
+### Convert one block type to another
+
+Replace the block of an old plugin with another block across the site. A rule is a small JSON object:
+
+```json
+{ "from": "acme/list", "to": "core/latest-posts", "rename": { "count": "postsToShow" }, "set": { "displayPostDate": true }, "drop": [ "legacy" ] }
+```
+
+- `from` and `to` are block names. `rename` maps an old attribute name to a new one, `set` gives an attribute a value, `drop` removes attributes. Inner blocks stay where they are.
+- The server cannot work out the saved HTML of a block that is not dynamic, so the target must be a registered dynamic block, such as `core/latest-posts`, `core/query` or a plugin's server-rendered block. When only the namespace changes and the saved markup is the same, add `"keep_html": true` and the markup is kept as it is.
+- The posts come from the block usage index, so build it first. Only posts the person may edit (`edit_post`) are listed and saved, and the person needs `manage_options` (`block_doctor_convert_capability`).
+- Every post is saved through the fixer: a revision first, refused when the post changed or someone has it open, and the whole run is one batch that **Undo batch** undoes. A post whose markup would be rewritten in other places by parsing and saving it again is left alone and listed.
+- A preview lists the posts and blocks that would change, with the content before and after for the first few (`block_doctor_convert_preview_posts`). Nothing is saved until you apply.
+
 ### Who sees what
 
 The tab and its CSV only count and list post types the person may edit other people's posts in (the post type's own `edit_others_posts` capability), and each listed post also needs `edit_post`. An editor never sees titles, counts or edit links for a post type with capabilities of its own. The scan report, its CSV and the `list-issues` ability only list posts the person may edit, as the fixes always did. The server scan started from the screen or the `run-server-scan` ability checks and stores only posts the person may edit (a scan carried on by WP-Cron keeps the starter's rights), and the counts in the summary cover those posts too. WP-CLI has no user, so it checks every post.
@@ -120,6 +134,9 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_orphans_notice` | filter | `( string $text, array $group, string $key )`. The sentence in the notice after a plugin or theme with blocks in use was switched off |
 | `block_doctor_cli_deactivation_warning` | filter | `( bool $warn )`. Whether `wp plugin deactivate` prints a warning line when the plugin's blocks are in use. Default true. It never blocks |
 | `block_doctor_clear_capability` | filter | `( string $capability )`. Who may clear every stored result (Clear results, `DELETE /results`). Default `manage_options` |
+| `block_doctor_convert_capability` | filter | `( string $capability )`. Who may convert a block type to another across the posts they can edit (`POST /convert`, `wp block-doctor convert`). Every post also needs `edit_post`. Default `manage_options` |
+| `block_doctor_convert_preview_posts` | filter | `( int $posts )`. Posts a conversion preview lists with the content before and after. Default 20, from 1 to 200 |
+| `block_doctor_convert_rule` | filter | `( array $rule )`. A checked conversion rule before it is used: `from`, `to`, `rename`, `set`, `drop`, `keep_html` |
 | `block_doctor_keep_capability` | filter | `( string $capability )`. Who may keep a plugin's dynamic blocks as HTML and put them back (`POST /keep`, `POST /keep/put-back`, the Put the blocks back button). Every post also needs `edit_post`. Default `activate_plugins` |
 | `block_doctor_keep_denylist` | filter | `( string[] $parts )`. Lower case parts of a block name (split at `/`, `-` and `_`) that always refuse a block when keeping what it shows, such as `form` or `cart` |
 | `block_doctor_keep_refuse` | filter | `( string $reason, string $name, string $html, WP_Post $post )`. Why a dynamic block may not be kept as HTML, '' when it passed. Return a reason to refuse it, or '' to allow it |
@@ -136,6 +153,7 @@ The tab and its CSV only count and list post types the person may edit other peo
 | `block_doctor_usage_index_started` | action | `( array $state )`. The block usage index started building |
 | `block_doctor_usage_index_finished` | action | `( array $state )`. The index covered every post |
 | `block_doctor_post_indexed` | action | `( int $post_id, array $counts )`. A post's block usage was written. `$counts` is block name => uses, empty when the post is not scanned or has no blocks |
+| `block_doctor_blocks_converted` | action | `( int $post_id, int $batch, array $rule, int $count )`. The blocks of a post were converted and saved. `$batch` is the batch Undo batch undoes |
 | `block_doctor_blocks_orphaned` | action | `( string $source, string $key, array $warning )`. A plugin or theme was switched off while posts use its blocks. `$source` is `plugin` or `theme` |
 | `block_doctor_update_checked` | action | `( string $key, array $entry )`. The posts that use an updated plugin's or theme's blocks were checked. `$entry` has `name`, `from`, `to`, `blocks`, `total`, `checked` and `broken` (IDs of posts with a block that broke) |
 
@@ -230,11 +248,14 @@ wp block-doctor batches [--format=...]
 wp block-doctor undo-batch <id>
 wp block-doctor keep <plugin> [--dry-run]
 wp block-doctor put-back <plugin>
+wp block-doctor convert <rule> [--apply]
 wp block-doctor updates [--check] [--format=...]
 wp block-doctor clear [--yes]
 ```
 
 `keep` saves what the dynamic blocks of an active plugin show as Custom HTML, a revision first and one batch, and lists the blocks it refused; `--dry-run` only counts. `put-back` restores the original markup. Both need `--user` so each post is checked against what that user may edit. `updates` lists the plugin and theme updates that left posts with a broken block; `--check` looks at the versions now instead of waiting for the daily check. `scan` runs the server-side checks on every post and lists what they found. It cannot see invalid markup: that needs the browser scan on Tools > Block Doctor. `report` lists everything stored, from both scans. `usage` lists every block type with its provider, posts and uses, or with `--block` or `--provider` the posts that use it, with the position of the block in each. It builds the block usage index first when it was never built, and `--reindex` counts every post again. `--filter` takes core, plugin, theme, unregistered (used, not registered) or unused (registered, not used). `clear` deletes the stored results and scan progress; batches stay, so they can still be undone.
+
+`convert` takes the rule as JSON and only previews unless you add `--apply`. It needs `--user`, like `keep`, and prints each post it left alone.
 
 ## REST API
 
@@ -250,6 +271,7 @@ The screen uses these routes under `/block-doctor/v1/`, all behind the Block Doc
 | `GET /batches`, `POST /batches` | List batches, or start one |
 | `GET /keep?provider=`, `POST /keep` (`provider`, `restart`) | The dynamic blocks of a plugin and the last keep run, or the next chunk of a run. Call again while `status` is `running` |
 | `POST /keep/put-back` (`provider`) | Put the original blocks back in the next posts. Call again while `remaining` is above 0 |
+| `POST /convert` (`rule`, `apply`, `batch`, `after`) | Previews a block conversion, or with `apply` converts the next posts. Call again with the returned `batch` and `cursor` as `after` while `done` is false. Needs `manage_options` |
 | `POST /fix` | Save one fixed post: `post_id`, `batch`, `content`, `hash`, `issues` |
 | `POST /batches/<id>/undo` | Undo the next posts of a batch |
 | `GET /usage?search=&filter=&provider=&page=&per_page=` | Block types for the Block usage tab, with `ready`, `state`, `providers` and `stats` |

@@ -14,6 +14,7 @@ use AryanX\Axle\BlockDoctor\Config;
 use AryanX\Axle\BlockDoctor\Deactivation;
 use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
+use AryanX\Axle\BlockDoctor\Converter;
 use AryanX\Axle\BlockDoctor\Keeper;
 use AryanX\Axle\BlockDoctor\Posts;
 use AryanX\Axle\BlockDoctor\Providers;
@@ -329,7 +330,7 @@ abstract class PluginTestCase extends TestCase {
 	/**
 	 * The plugin's objects, wired like Plugin does.
 	 *
-	 * @return array{config: Config, posts: Posts, issues: Issues, checks: Checks, scanner: Scanner, batches: Batches, fixer: Fixer, report: Report, providers: Providers, usage: Usage, deactivation: Deactivation, keeper: Keeper}
+	 * @return array{config: Config, posts: Posts, issues: Issues, checks: Checks, scanner: Scanner, batches: Batches, fixer: Fixer, report: Report, providers: Providers, usage: Usage, deactivation: Deactivation, keeper: Keeper, converter: Converter}
 	 */
 	protected function plugin(): array {
 		$config  = new Config();
@@ -358,6 +359,7 @@ abstract class PluginTestCase extends TestCase {
 			'usage'        => $usage,
 			'deactivation' => $deactivation,
 			'keeper'       => new Keeper( $config, $posts, $providers, $batches, $fixer, $usage ),
+			'converter'    => new Converter( $config, $usage, $batches, $fixer ),
 			'updates'      => new Updates( $config, $posts, $issues, $scanner, $usage, $providers ),
 		);
 	}

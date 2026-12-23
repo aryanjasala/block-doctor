@@ -340,6 +340,43 @@ final class Config {
 	}
 
 	/**
+	 * Capability to convert one block type to another across the site. Each post also needs `edit_post`.
+	 *
+	 * @return string
+	 */
+	public function convert_capability(): string {
+		/**
+		 * Filters who may convert a block type to another across every post they can edit.
+		 *
+		 * @param string $capability Default `manage_options`.
+		 */
+		return self::text( apply_filters( 'block_doctor_convert_capability', 'manage_options' ), 'manage_options' );
+	}
+
+	/**
+	 * Whether the current user may convert block types.
+	 *
+	 * @return bool
+	 */
+	public function can_convert(): bool {
+		return $this->can_use() && current_user_can( $this->convert_capability() );
+	}
+
+	/**
+	 * Most posts one conversion previews and shows a diff for.
+	 *
+	 * @return int
+	 */
+	public function convert_preview_posts(): int {
+		/**
+		 * Filters how many posts a conversion preview lists with a before and after.
+		 *
+		 * @param int $posts Default 20, from 1 to 200.
+		 */
+		return max( 1, min( 200, (int) apply_filters( 'block_doctor_convert_preview_posts', 20 ) ) );
+	}
+
+	/**
 	 * How a block type with invalid content is repaired by default.
 	 *
 	 * @param string $block_name Block name, such as core/paragraph. Empty for the default of every other block.

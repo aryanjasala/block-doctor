@@ -48,6 +48,10 @@ The **Block usage** tab on the same screen lists every block type on the site: w
 
 Deactivate or Delete a plugin that provides blocks, and Block Doctor shows a step first on the Plugins screen: "Its 3 block types are used in 212 posts", with the most affected posts and a link to the full list. You continue or cancel. Nothing is ever blocked, and WP-CLI only prints a warning line. After a bulk deactivate or a theme switch, a notice and a Site Health check link to the posts that lost their blocks, so you can fix them with the tools above.
 
+= Convert one block type to another =
+
+You replace an old plugin's list block with core's Latest Posts and 300 posts use the old one. Run `wp block-doctor convert '{"from":"acme/list","to":"core/latest-posts","rename":{"count":"postsToShow"}}'` to preview, add `--apply` to save. The target must be a dynamic block, or the rule says `keep_html` when the markup is the same. Each post gets a revision first, only posts you can edit change, and one batch undoes the whole run.
+
 = After a plugin updates =
 
 Block Doctor remembers the version of every plugin and theme that provides blocks. When one changes, it re-checks only the posts that use that plugin's blocks, once a day or when you ask with `wp block-doctor updates --check`. If an update left posts with unregistered or broken blocks, a dismissible notice on the Plugins screen and a Site Health check name the plugin and link to the posts, ready for the fix preview.
