@@ -519,8 +519,11 @@ final class Command {
 			\WP_CLI::error( $result->get_error_message() );
 		}
 
-		\WP_CLI::log( sprintf( '%d of %d posts rendered, %d lose text without the plugin.', $result['sampled'], $result['total'], $result['broken'] ) );
-		\WP_CLI\Utils\format_items( (string) ( $assoc_args['format'] ?? 'table' ), $result['posts'], array( 'id', 'title', 'status', 'with', 'without' ) );
+		$format = (string) ( $assoc_args['format'] ?? 'table' );
+		if ( 'table' === $format ) {
+			\WP_CLI::log( sprintf( '%d of %d posts rendered, %d lose text without the plugin.', $result['sampled'], $result['total'], $result['broken'] ) );
+		}
+		\WP_CLI\Utils\format_items( $format, $result['posts'], array( 'id', 'title', 'status', 'with', 'without' ) );
 	}
 
 	/**
