@@ -430,16 +430,22 @@ final class Keeper implements Service {
 		}
 
 		$todo = $this->kept_posts( $run );
-		$now  = $limit > 0 ? array_slice( $todo, 0, $limit, true ) : $todo;
-		$rest = array_slice( $todo, count( $now ), null, true );
 
 		$restored = 0;
 		$skipped  = array();
-		foreach ( $now as $post_id => $batch_id ) {
+		$seen     = 0;
+		$finished = 0;
+		foreach ( $todo as $post_id => $batch_id ) {
+			// A post skipped for now keeps its place in the list, so it does not count, or the calls after this would never get past it.
+			if ( $limit > 0 && $finished >= $limit ) {
+				break;
+			}
+			++$seen;
 			$originals = get_post_meta( (int) $post_id, self::META, true );
 			$reason    = $this->fixer->put_back( (int) $post_id, is_array( $originals ) ? $originals : array(), (int) $batch_id );
 			if ( '' === $reason ) {
 				++$restored;
+				++$finished;
 				/**
 				 * Fires when a post got its original blocks back.
 				 *
@@ -452,12 +458,13 @@ final class Keeper implements Service {
 				$skipped[ (int) $post_id ] = $reason;
 				// Nothing left to put back in this post, or it is gone: stop waiting for it.
 				if ( in_array( $reason, array( 'nothing', 'deleted' ), true ) ) {
+					++$finished;
 					delete_post_meta( (int) $post_id, self::META );
 				}
 			}
 		}
 
-		$remaining = count( $rest );
+		$remaining = count( $todo ) - $seen;
 		if ( ! $remaining ) {
 			$this->finish_put_back( $key, $run );
 		}
