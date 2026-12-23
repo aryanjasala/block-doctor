@@ -298,6 +298,11 @@ final class Fixer {
 		if ( null === $content ) {
 			return 'revision';
 		}
+		// With no user (WP-CLI) WordPress would strip iframes and scripts from content that was on the post before the fix.
+		$unfiltered = 0 === get_current_user_id() && false !== has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+		if ( $unfiltered ) {
+			kses_remove_filters();
+		}
 		$result = wp_update_post(
 			array(
 				'ID'           => $post->ID,
@@ -305,6 +310,9 @@ final class Fixer {
 			),
 			true
 		);
+		if ( $unfiltered ) {
+			kses_init_filters();
+		}
 		if ( is_wp_error( $result ) ) {
 			return 'revision';
 		}
