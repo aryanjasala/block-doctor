@@ -3,7 +3,7 @@
 const { execFileSync } = require( 'child_process' );
 const { test, expect, wp, wpEval, logInAs } = require( './utils' );
 const { COMPOSE_DIR } = require( './utils/config' );
-const { MARKUP, createPost, option, installAcme, buildUsage, installSecretType, reset } = require( './seed' );
+const { MARKUP, createPost, option, installAcme, buildUsage, installSecretType, reset, forgetOutside } = require( './seed' );
 
 const SCREEN = '/wp-admin/tools.php?page=block-doctor';
 const USAGE = `${ SCREEN }&tab=usage`;
@@ -58,6 +58,7 @@ test.describe.serial( 'Block usage', () => {
 		expect( count() ).toBe( 2 );
 
 		wp( 'post', 'update', String( id ), '--post_content=<!-- wp:acme/gallery /-->' );
+		forgetOutside();
 		expect( count() ).toBe( 1 );
 		expect( wpEval( `echo strpos( (string) get_post_meta( ${ id }, '_block_doctor_usage', true ), 'acme/ticker' ) === false ? 'gone' : 'there';` ) ).toBe( 'gone' );
 		expect( JSON.parse( wp( 'block-doctor', 'usage', '--block=acme/gallery', '--format=json' ) ) ).toHaveLength( 4 );
