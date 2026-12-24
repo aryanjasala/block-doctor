@@ -88,6 +88,7 @@ final class Report {
 					$lines[] = self::line( $row, $issue );
 				}
 			}
+			Issues::release_memory();
 		}
 
 		return $lines;

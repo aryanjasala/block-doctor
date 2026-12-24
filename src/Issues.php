@@ -569,4 +569,13 @@ final class Issues implements Service {
 
 		$this->write( $index );
 	}
+
+	/**
+	 * Empties the in-request object cache between batches, so a large site does not run out of memory.
+	 */
+	public static function release_memory(): void {
+		if ( wp_cache_supports( 'flush_runtime' ) ) {
+			wp_cache_flush_runtime();
+		}
+	}
 }

@@ -249,6 +249,7 @@ abstract class PluginTestCase extends TestCase {
 				return 0;
 			}
 		);
+		Functions\when( 'wp_cache_supports' )->justReturn( false );
 		Functions\when( 'wp_schedule_single_event' )->alias(
 			function ( $time, $hook ) {
 				$this->scheduled[] = $hook;
