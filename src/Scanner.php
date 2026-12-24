@@ -109,6 +109,17 @@ final class Scanner implements Service {
 	 * @return array State.
 	 */
 	public function start_browser( array $js_blocks ): array {
+		$this->remember_blocks( $js_blocks );
+
+		return $this->start( 'browser', '' );
+	}
+
+	/**
+	 * Keeps the block types the browser registered, so the server checks do not call them unregistered.
+	 *
+	 * @param array $js_blocks Block names.
+	 */
+	public function remember_blocks( array $js_blocks ): void {
 		$names = array();
 		foreach ( $js_blocks as $name ) {
 			if ( is_string( $name ) && preg_match( '#^[a-z0-9-]+/[a-z0-9-]+$#', $name ) ) {
@@ -116,8 +127,6 @@ final class Scanner implements Service {
 			}
 		}
 		update_option( Checks::JS_BLOCKS, array_keys( $names ), false );
-
-		return $this->start( 'browser', '' );
 	}
 
 	/**
@@ -306,7 +315,18 @@ final class Scanner implements Service {
 			$by_source = array( 'browser' => $hash === $current ? $browser : array() ) + $by_source;
 		}
 
-		return $this->issues->save( $post, $by_source, $current );
+		$stored = $this->issues->save( $post, $by_source, $current );
+		if ( null !== $browser && $hash === $current ) {
+			/**
+			 * Fires after the browser checked a post's blocks and the result was stored.
+			 *
+			 * @param int   $post_id Post.
+			 * @param array $stored  Every issue now stored for the post.
+			 */
+			do_action( 'block_doctor_post_browser_checked', (int) $post->ID, $stored );
+		}
+
+		return $stored;
 	}
 
 	/**
