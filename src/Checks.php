@@ -36,6 +36,16 @@ final class Checks {
 	);
 
 	/**
+	 * A block delimiter, as core's block parser reads it (WP_Block_Parser::next_token()).
+	 */
+	private const DELIMITER = '/<!--\\s+(?P<closer>\\/)?wp:(?P<namespace>[a-z][a-z0-9_-]*\\/)?(?P<name>[a-z][a-z0-9_-]*)\\s+(?P<attrs>{(?:(?:[^}]+|}+(?=})|(?!}\\s+\\/?-->).)*+)?}\\s+)?(?P<void>\\/)?-->/s';
+
+	/**
+	 * The most broken comments listed for one post.
+	 */
+	private const DELIMITER_LIMIT = 20;
+
+	/**
 	 * Defaults, for the date format of messages.
 	 *
 	 * @var Config
@@ -65,6 +75,7 @@ final class Checks {
 			'navigation-ref' => array( $this, 'check_navigation' ),
 			'missing-media'  => array( $this, 'check_media' ),
 			'hidden'         => array( $this, 'check_hidden' ),
+			'comments'       => array( $this, 'check_comments' ),
 		);
 
 		/**
@@ -355,6 +366,131 @@ final class Checks {
 		);
 
 		return $issues;
+	}
+
+	/**
+	 * Block comments that core reads differently from how they were written: never closed, closed by the comment of
+	 * another block, closed without being opened, not readable as a block at all, or with settings that are not valid
+	 * JSON. parse_blocks() hides every one of these, so the raw comments are compared with what it accepts.
+	 *
+	 * @param \WP_Post $post   Post.
+	 * @param array    $blocks Parsed blocks.
+	 * @return array[]
+	 */
+	public function check_comments( \WP_Post $post, array $blocks ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Every check gets the same arguments.
+		$content = (string) $post->post_content;
+		if ( false === strpos( $content, 'wp:' ) ) {
+			return array();
+		}
+		if ( false === preg_match_all( self::DELIMITER, $content, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+			// The content is beyond PCRE's limits. Saying nothing is better than calling a healthy block broken.
+			return array();
+		}
+
+		$issues = array();
+		$broken = static function ( string $kind, array $path, string $name, string $message ) use ( &$issues ): void {
+			if ( count( $issues ) < self::DELIMITER_LIMIT ) {
+				$issues[] = array(
+					'kind'    => $kind,
+					'path'    => $path,
+					'name'    => $name,
+					'message' => $message,
+				);
+			}
+		};
+
+		// Comments that look like block comments but that core does not read as one.
+		$spans = array();
+		foreach ( $matches as $match ) {
+			$spans[] = array( $match[0][1], $match[0][1] + strlen( $match[0][0] ) );
+		}
+		$unread = array();
+		preg_match_all( '/<!--\s*\/?\s*wp:(?:[a-z0-9_-]+\/)?[a-z0-9_]+(?:-[a-z0-9_]+)*/i', $content, $loose, PREG_OFFSET_CAPTURE );
+		$span = 0;
+		foreach ( $loose[0] as list( $text, $offset ) ) {
+			while ( isset( $spans[ $span ] ) && $spans[ $span ][1] <= $offset ) {
+				++$span;
+			}
+			if ( isset( $spans[ $span ] ) && $spans[ $span ][0] <= $offset ) {
+				continue;
+			}
+			$name     = self::full_name( (string) preg_replace( '/^<!--\s*\/?\s*wp:/i', '', $text ) );
+			$unread[] = strtolower( $name );
+			$broken(
+				'broken-comment',
+				array( count( $unread ) - 1 ),
+				$name,
+				/* translators: %s: start of the comment. */
+				sprintf( __( 'WordPress does not read this comment as a block: "%s". Check the spaces, the lower case name, the settings and the end of the comment.', 'block-doctor' ), mb_substr( (string) preg_replace( '/\s+/', ' ', substr( $content, $offset, 200 ) ), 0, 60 ) )
+			);
+		}
+
+		// Pairs openers with closers, the way the parser should have been able to.
+		$stack = array();
+		$next  = array( 0 );
+		foreach ( $matches as $match ) {
+			$name   = self::full_name( $match['namespace'][0] . $match['name'][0] );
+			$closer = '' !== $match['closer'][0];
+
+			if ( $closer ) {
+				$top = $stack ? $stack[ count( $stack ) - 1 ] : null;
+				if ( $top && $top['name'] === $name ) {
+					array_pop( $stack );
+					array_pop( $next );
+					continue;
+				}
+				$open = array_keys( array_column( $stack, 'name' ), $name, true );
+				if ( $open ) {
+					$crossed = array_splice( $stack, (int) end( $open ) );
+					array_splice( $next, count( $stack ) + 1 );
+					/* translators: 1: block name, 2: block name. */
+					$broken( 'broken-comment', $crossed[0]['path'], $name, sprintf( __( 'The comments of %1$s and %2$s cross: one closes before the block inside it does.', 'block-doctor' ), $name, $crossed[ count( $crossed ) - 1 ]['name'] ) );
+				} elseif ( ! in_array( $name, $unread, true ) ) {
+					$path = array_column( $stack, 'path' ) ? $stack[ count( $stack ) - 1 ]['path'] : array( max( 0, $next[0] - 1 ) );
+					/* translators: %s: block name. */
+					$broken( 'broken-comment', $path, $name, sprintf( __( 'A closing comment for %s has no opening comment, so WordPress reads the rest of the post wrongly.', 'block-doctor' ), $name ) );
+				}
+				continue;
+			}
+
+			$level = count( $stack );
+			$path  = array_merge( $level ? $stack[ $level - 1 ]['path'] : array(), array( $next[ $level ] ) );
+			++$next[ $level ];
+
+			$attrs = trim( (string) ( $match['attrs'][0] ?? '' ) );
+			if ( '' !== $attrs ) {
+				json_decode( $attrs, true, 512, JSON_INVALID_UTF8_SUBSTITUTE );
+				if ( JSON_ERROR_NONE !== json_last_error() ) {
+					/* translators: 1: block name, 2: what is wrong, from PHP, such as Syntax error. */
+					$broken( 'bad-attributes', $path, $name, sprintf( __( 'The settings of %1$s are not valid JSON (%2$s), so WordPress drops all of them.', 'block-doctor' ), $name, json_last_error_msg() ) );
+				}
+			}
+
+			if ( '' === ( $match['void'][0] ?? '' ) ) {
+				$stack[] = array(
+					'name' => $name,
+					'path' => $path,
+				);
+				$next[]  = 0;
+			}
+		}
+
+		foreach ( $stack as $open ) {
+			/* translators: %s: block name. */
+			$broken( 'broken-comment', $open['path'], $open['name'], sprintf( __( 'The comment that opens %s is never closed, so WordPress does not know where the block ends.', 'block-doctor' ), $open['name'] ) );
+		}
+
+		return $issues;
+	}
+
+	/**
+	 * A block name with the core namespace spelled out.
+	 *
+	 * @param string $name Name from a delimiter.
+	 * @return string
+	 */
+	private static function full_name( string $name ): string {
+		return false === strpos( $name, '/' ) ? 'core/' . $name : $name;
 	}
 
 	/**

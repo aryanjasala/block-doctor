@@ -120,7 +120,7 @@ final class ConfigTest extends PluginTestCase {
 	public function test_issue_kinds_can_be_added_and_removed_but_only_the_built_in_ones_are_fixable(): void {
 		$config = new Config();
 		$kinds  = $config->issue_kinds();
-		$this->assertSame( array( 'invalid', 'missing', 'classic', 'deprecated', 'empty', 'pattern-ref', 'navigation-ref', 'missing-media', 'hidden', 'error' ), array_keys( $kinds ) );
+		$this->assertSame( array( 'invalid', 'missing', 'classic', 'deprecated', 'broken-comment', 'bad-attributes', 'empty', 'pattern-ref', 'navigation-ref', 'missing-media', 'hidden', 'error' ), array_keys( $kinds ) );
 		$this->assertFalse( $kinds['error']['broken'], 'a post the scan could not check is not counted as broken' );
 		$this->assertSame( '', $kinds['error']['fix'] );
 		$this->assertSame( 'browser', $kinds['invalid']['fix'] );
