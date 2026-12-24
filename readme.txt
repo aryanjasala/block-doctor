@@ -25,6 +25,10 @@ After a migration, a block plugin update or a plugin removal, posts open with "T
 
 It scans posts, pages and every other post type that uses the block editor, plus synced patterns, templates and template parts saved in the database.
 
+= Posts written outside the editor =
+
+An API, an automation or an import can publish posts that nobody opens until an editor finds "This block contains unexpected or invalid content". Block Doctor notes every post written by the REST API, an application password, WP-CLI, cron, an importer or XML-RPC, and checks it a minute later for unclosed block comments, block settings that are not valid JSON, plain HTML with no blocks and references to things that were deleted. Invalid markup needs the browser, so that check runs the next time you open Tools > Block Doctor. A card there says how many of those posts have a problem. Nothing is changed until you fix it. `wp block-doctor outside check` does the server side from the command line.
+
 = Fixing =
 
 Pick posts, or a whole kind of issue, and preview the fixes. Every post shows a diff of its markup, and nothing is saved until you apply them.
@@ -71,11 +75,15 @@ Free and open source under the GPL. No pro version, no upsells, no ads in wp-adm
 = For developers and AI agents =
 
 * Filters for every default, limit and list, and actions when a scan starts and finishes, issues are found, a post is fixed and a batch is undone. JavaScript filters and actions too, to skip posts or repair a block your own way. See the reference on GitHub.
-* WP-CLI: `wp block-doctor scan`, `report`, `usage`, `batches`, `undo-batch`, `keep`, `put-back` and `clear`.
+* WP-CLI: `wp block-doctor scan`, `report`, `usage`, `batches`, `undo-batch`, `outside`, `keep`, `put-back` and `clear`.
 * On WordPress 6.9 and later, abilities let AI agents read the results and the block usage. They only read: scans, fixes and Undo batch stay on the Block Doctor screen, the REST routes and WP-CLI.
 * A CSV download of every issue, a dashboard widget with the counts, and a Site Health check that says how many posts have broken blocks.
 
 == Frequently Asked Questions ==
+
+= Does it slow down saving a post? =
+
+No. A save only notes the post ID, a hash of the content, where the write came from and who made it. The checks run later.
 
 = Why does the scan run in the browser? =
 
@@ -103,7 +111,7 @@ For 30 days, with Undo batch. After that the batch is forgotten, and the revisio
 
 = Does it store anything about people? =
 
-No. It stores the issues of each post and a count of the block types it uses in post meta, the progress of the scans, the list of fix batches, which plugin provides each block, and whether you hid the Get started card. Uninstalling removes all of it. Fixed posts stay fixed.
+It stores the issues of each post and a count of the block types it uses in post meta, the progress of the scans, the list of fix batches, which plugin provides each block, and whether you hid the Get started card. For a post written outside the editor it keeps the user ID of the account that wrote it, for up to 30 days, and includes it in the personal data exporter and eraser. Uninstalling removes all of it. Fixed posts stay fixed.
 
 == Screenshots ==
 
