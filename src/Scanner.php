@@ -288,6 +288,7 @@ final class Scanner implements Service {
 		$until = microtime( true ) + $this->config->cron_time_limit();
 		do {
 			$state = $this->server_batch()['state'];
+			Issues::release_memory();
 		} while ( 'running' === $state['status'] && microtime( true ) < $until );
 
 		if ( 'running' === $state['status'] ) {

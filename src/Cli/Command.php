@@ -218,6 +218,7 @@ final class Command {
 					}
 				}
 			}
+			Issues::release_memory();
 		}
 		\WP_CLI\Utils\format_items( $format, $lines, array( 'post_id', 'title', 'post_type', 'kind', 'block', 'path', 'message' ) );
 		if ( 'table' === $format ) {
