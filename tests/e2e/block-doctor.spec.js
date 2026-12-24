@@ -1,6 +1,6 @@
 // End-to-end tests for Block Doctor. Every test checks the database through WP-CLI as well as the screen.
 const { test, expect, wp, wpEval, openEditor, logInAs } = require( './utils' );
-const { MARKUP, createPost, content, issues, option, revisions, installShelfBlocks, installIndexCounter, indexWrites, reset, seed } = require( './seed' );
+const { MARKUP, createPost, content, issues, option, revisions, installShelfBlocks, installIndexCounter, indexWrites, reset, seed, forgetOutside } = require( './seed' );
 
 const SCREEN = '/wp-admin/tools.php?page=block-doctor';
 const version = () => wp( 'core', 'version' );
@@ -161,6 +161,7 @@ test.describe.serial( 'Block Doctor', () => {
 		await scanSite( page );
 		await fixSelected( page, [ ids.hours, ids.nested ] );
 		wpEval( `wp_update_post( array( 'ID' => ${ ids.nested }, 'post_content' => 'Edited by hand' ) );` );
+		forgetOutside();
 
 		await page.goto( SCREEN );
 		await page.locator( '.bdr-batches .bdr-undo' ).first().click();

@@ -64,6 +64,22 @@ final class Issues implements Service {
 	private bool $until_shutdown = false;
 
 	/**
+	 * Gives the posts of the "written outside the editor" view.
+	 *
+	 * @var callable|null
+	 */
+	private $outside = null;
+
+	/**
+	 * Sets what the `outside` view of find() lists.
+	 *
+	 * @param callable $ids Posts written outside the editor that have a problem.
+	 */
+	public function outside_view( callable $ids ): void {
+		$this->outside = $ids;
+	}
+
+	/**
 	 * Sets up the store.
 	 *
 	 * @param Config $config Defaults and limits.
@@ -369,8 +385,15 @@ final class Issues implements Service {
 		$post_type = (string) ( $args['post_type'] ?? '' );
 		$post_id   = (int) ( $args['post_id'] ?? 0 );
 		$ids       = array();
+		$entries   = $this->index();
 
-		foreach ( $this->index() as $id => $entry ) {
+		// Not an issue kind: the posts written outside the editor that have a problem.
+		if ( 'outside' === $kind ) {
+			$kind    = '';
+			$entries = array_intersect_key( $entries, array_flip( $this->outside ? ( $this->outside )() : array() ) );
+		}
+
+		foreach ( $entries as $id => $entry ) {
 			if ( ( '' !== $kind && empty( $entry['kinds'][ $kind ] ) ) || ( '' !== $post_type && $entry['type'] !== $post_type ) || ( $post_id && $post_id !== (int) $id ) ) {
 				continue;
 			}
@@ -433,6 +456,10 @@ final class Issues implements Service {
 	 */
 	public function rows( array $ids, string $kind = '' ): array {
 		$rows = array();
+		// The outside view lists posts, with every issue they have.
+		if ( 'outside' === $kind ) {
+			$kind = '';
+		}
 		$this->prime( array_map( 'intval', $ids ) );
 		foreach ( $ids as $id ) {
 			$post   = get_post( $id );

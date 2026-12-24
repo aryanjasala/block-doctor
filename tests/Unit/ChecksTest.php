@@ -139,7 +139,7 @@ final class ChecksTest extends PluginTestCase {
 		Functions\when( 'parse_blocks' )->justReturn( array( self::block( 'core/paragraph' ) ) );
 		Filters\expectApplied( 'block_doctor_server_checks' )->once()->andReturnUsing(
 			function ( array $checks ) use ( $post ) {
-				$this->assertSame( array( 'missing', 'classic', 'empty', 'pattern-ref', 'navigation-ref', 'missing-media', 'hidden' ), array_keys( $checks ) );
+				$this->assertSame( array( 'missing', 'classic', 'empty', 'pattern-ref', 'navigation-ref', 'missing-media', 'hidden', 'comments' ), array_keys( $checks ) );
 				return array(
 					'shortcodes' => static function ( $given, $blocks ) use ( $post ) {
 						return $given === $post && 1 === count( $blocks ) ? array( array( 'kind' => 'shortcode', 'path' => array( 0 ) ), 'junk' ) : array();

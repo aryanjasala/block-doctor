@@ -1,7 +1,7 @@
 // End-to-end tests for "Keep what they show": a plugin's dynamic blocks saved as Custom HTML before the plugin goes,
 // and "Put the blocks back". A fixture plugin (Acme Events) registers dynamic blocks. Every test checks the database too.
 const { test, expect, wp, wpEval, logInAs } = require( './utils' );
-const { MARKUP, EVENTS_MARKUP, createPost, content, option, revisions, installEvents, installSecretType, buildUsage, reset } = require( './seed' );
+const { MARKUP, EVENTS_MARKUP, createPost, content, option, revisions, installEvents, installSecretType, buildUsage, reset, forgetOutside } = require( './seed' );
 
 const PLUGIN = 'acme-events/acme-events.php';
 const KEY = `plugin:${ PLUGIN }`;
@@ -119,6 +119,7 @@ test.describe.serial( 'Keep what they show', () => {
 
 		// Someone edits the intro while the blocks are kept.
 		wpEval( `wp_update_post( array( 'ID' => ${ site.ids.page }, 'post_content' => str_replace( 'Intro.', 'New intro.', get_post( ${ site.ids.page } )->post_content ) ) );` );
+		forgetOutside();
 
 		await page.goto( '/wp-admin/plugins.php' );
 		const notice = page.locator( '.block-doctor-kept' );

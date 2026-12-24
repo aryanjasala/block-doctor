@@ -119,12 +119,11 @@ final class Fixer {
 		$before   = $this->revision_of_current( $post );
 		$previous = $this->issues->get( (int) $post->ID );
 
-		$saved = wp_update_post(
+		$saved = self::write(
 			array(
 				'ID'           => $post->ID,
 				'post_content' => wp_slash( $content ),
-			),
-			true
+			)
 		);
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
@@ -238,12 +237,11 @@ final class Fixer {
 		}
 
 		$this->revision_of_current( $post );
-		$saved = wp_update_post(
+		$saved = self::write(
 			array(
 				'ID'           => $post->ID,
 				'post_content' => wp_slash( $result['content'] ),
-			),
-			true
+			)
 		);
 		if ( is_wp_error( $saved ) ) {
 			return 'failed';
@@ -303,12 +301,11 @@ final class Fixer {
 		if ( $unfiltered ) {
 			kses_remove_filters();
 		}
-		$result = wp_update_post(
+		$result = self::write(
 			array(
 				'ID'           => $post->ID,
 				'post_content' => wp_slash( $content ),
-			),
-			true
+			)
 		);
 		if ( $unfiltered ) {
 			kses_init_filters();
@@ -422,5 +419,36 @@ final class Fixer {
 		$user = get_userdata( (int) $user_id );
 
 		return $user ? (string) $user->display_name : __( 'Someone', 'block-doctor' );
+	}
+
+	/**
+	 * How many of Block Doctor's own saves are running.
+	 *
+	 * @var int
+	 */
+	private static int $writing = 0;
+
+	/**
+	 * Whether the post being saved is being saved by a fix, an undo or a put back.
+	 *
+	 * @return bool
+	 */
+	public static function writing(): bool {
+		return self::$writing > 0;
+	}
+
+	/**
+	 * Saves a post, marked as Block Doctor's own save.
+	 *
+	 * @param array $data Data for wp_update_post(), slashed.
+	 * @return int|\WP_Error
+	 */
+	private static function write( array $data ) {
+		++self::$writing;
+		try {
+			return wp_update_post( $data, true );
+		} finally {
+			--self::$writing;
+		}
 	}
 }

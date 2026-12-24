@@ -6,6 +6,34 @@
   "exclude": [],
   "screens": [
     {
+      "name": "Tools > Block Doctor with posts written outside the editor",
+      "setup": [
+        {
+          "js": "seed.js",
+          "call": "reset"
+        },
+        {
+          "js": "seed.js",
+          "call": "seedOutside"
+        }
+      ],
+      "url": "/wp-admin/tools.php?page=block-doctor",
+      "steps": [
+        {
+          "click": ".bdr-outside-show"
+        },
+        {
+          "waitFor": ".bdr-written"
+        }
+      ],
+      "cleanup": [
+        {
+          "js": "seed.js",
+          "call": "reset"
+        }
+      ]
+    },
+    {
       "name": "Tools > Block Doctor first visit with the Get started card",
       "setup": [
         {

@@ -13,6 +13,7 @@ use AryanX\Axle\BlockDoctor\Converter;
 use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
 use AryanX\Axle\BlockDoctor\Keeper;
+use AryanX\Axle\BlockDoctor\Outside;
 use AryanX\Axle\BlockDoctor\Plugin;
 use AryanX\Axle\BlockDoctor\Preview;
 use AryanX\Axle\BlockDoctor\Providers;
@@ -117,6 +118,13 @@ final class Command {
 	private ?Updates $updates;
 
 	/**
+	 * Posts written outside the editor.
+	 *
+	 * @var Outside|null
+	 */
+	private ?Outside $outside;
+
+	/**
 	 * Sets up the command.
 	 *
 	 * @param Config    $config    Defaults and limits.
@@ -131,8 +139,10 @@ final class Command {
 	 * @param Preview   $preview   Previews a plugin removal.
 	 * @param Converter $converter Converts one block type to another.
 	 * @param Updates   $updates   Checks the posts after an update.
+	 * @param Outside   $outside   Posts written outside the editor.
 	 */
-	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null, ?Preview $preview = null, ?Converter $converter = null, ?Updates $updates = null ) {
+	public function __construct( Config $config, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, ?Keeper $keeper = null, ?Preview $preview = null, ?Converter $converter = null, ?Updates $updates = null, ?Outside $outside = null ) {
+		$this->outside   = $outside;
 		$this->updates   = $updates;
 		$this->config    = $config;
 		$this->issues    = $issues;
@@ -212,6 +222,86 @@ final class Command {
 		\WP_CLI\Utils\format_items( $format, $lines, array( 'post_id', 'title', 'post_type', 'kind', 'block', 'path', 'message' ) );
 		if ( 'table' === $format ) {
 			\WP_CLI::success( sprintf( 'Checked %d posts: %d issues in %d posts. Invalid blocks need the browser scan on Tools > Block Doctor.', $state['done'], count( $lines ), count( array_unique( array_column( $lines, 'post_id' ) ) ) ) );
+		}
+	}
+
+	/**
+	 * Lists or checks the posts written outside the editor.
+	 *
+	 * `list` shows the posts noted when they were saved through the REST API, an
+	 * application password, WP-CLI, WP-Cron, an importer or XML-RPC. `check` runs
+	 * the server checks on them now, lists what they found and exits with code 1
+	 * when a post has a problem. Invalid and unregistered blocks need the browser:
+	 * those checks run when someone opens Tools > Block Doctor.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <list|check>
+	 * : What to do.
+	 *
+	 * [--format=<format>]
+	 * : table, csv, json, yaml or count.
+	 * ---
+	 * default: table
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp block-doctor outside list
+	 *     wp block-doctor outside check --format=json
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Named arguments.
+	 */
+	public function outside( array $args, array $assoc_args ): void {
+		$action = (string) ( $args[0] ?? '' );
+		$format = (string) ( $assoc_args['format'] ?? 'table' );
+		if ( ! $this->outside || ! in_array( $action, array( 'list', 'check' ), true ) ) {
+			\WP_CLI::error( 'Use: wp block-doctor outside list, or wp block-doctor outside check.' );
+		}
+
+		if ( 'check' === $action ) {
+			$this->outside->check( array_keys( $this->outside->entries() ) );
+		}
+		$entries  = $this->outside->entries();
+		$problems = array_flip( $this->outside->problem_ids() );
+		$lines    = array();
+
+		foreach ( $entries as $post_id => $entry ) {
+			$post = get_post( $post_id );
+			if ( ! $post || ( 'check' === $action && ! isset( $problems[ $post_id ] ) ) ) {
+				continue;
+			}
+			$record  = $this->issues->get( $post_id );
+			$lines[] = array(
+				'post_id'       => $post_id,
+				'title'         => $post->post_title,
+				'post_type'     => $post->post_type,
+				'source'        => $entry['s'],
+				'user'          => $entry['u'],
+				'written'       => gmdate( 'Y-m-d H:i:s', (int) $entry['t'] ),
+				'problem'       => isset( $problems[ $post_id ] ) ? 'yes' : 'no',
+				'issues'        => implode( ', ', array_unique( array_column( $record['issues'] ?? array(), 'kind' ) ) ),
+				'browser_check' => empty( $entry['js'] ) ? 'open' : 'done',
+			);
+		}
+		\WP_CLI\Utils\format_items( $format, $lines, array( 'post_id', 'title', 'post_type', 'source', 'user', 'written', 'problem', 'issues', 'browser_check' ) );
+
+		$open = count( array_filter( $entries, static fn( array $entry ): bool => empty( $entry['js'] ) ) );
+		if ( $open ) {
+			\WP_CLI::warning( sprintf( 'The browser check is still open for %d of %d posts: open Tools > Block Doctor to find invalid and unregistered blocks.', $open, count( $entries ) ) );
+		}
+		if ( 'check' !== $action ) {
+			return;
+		}
+		if ( $problems ) {
+			if ( 'table' === $format ) {
+				\WP_CLI::log( sprintf( 'Posts with a problem: %d of %d.', count( $problems ), count( $entries ) ) );
+			}
+			\WP_CLI::halt( 1 );
+		}
+		if ( 'table' === $format ) {
+			\WP_CLI::success( sprintf( 'No problem found in %d posts.', count( $entries ) ) );
 		}
 	}
 

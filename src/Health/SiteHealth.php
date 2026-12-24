@@ -11,6 +11,7 @@ use AryanX\Axle\BlockDoctor\Admin\AxleUi;
 use AryanX\Axle\BlockDoctor\Admin\Page;
 use AryanX\Axle\BlockDoctor\Deactivation;
 use AryanX\Axle\BlockDoctor\Keeper;
+use AryanX\Axle\BlockDoctor\Outside;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Service;
 use AryanX\Axle\BlockDoctor\Updates;
@@ -60,6 +61,13 @@ final class SiteHealth implements Service {
 	private ?Updates $updates;
 
 	/**
+	 * Posts written outside the editor.
+	 *
+	 * @var Outside|null
+	 */
+	private ?Outside $outside;
+
+	/**
 	 * Sets up the checks.
 	 *
 	 * @param Report       $report       The report.
@@ -67,8 +75,10 @@ final class SiteHealth implements Service {
 	 * @param Deactivation $deactivation Blocks left behind by plugins and themes that are off.
 	 * @param Keeper|null  $keeper       Blocks kept as HTML.
 	 * @param Updates|null $updates      Updates that broke blocks.
+	 * @param Outside|null $outside      Posts written outside the editor.
 	 */
-	public function __construct( Report $report, Usage $usage, Deactivation $deactivation, ?Keeper $keeper = null, ?Updates $updates = null ) {
+	public function __construct( Report $report, Usage $usage, Deactivation $deactivation, ?Keeper $keeper = null, ?Updates $updates = null, ?Outside $outside = null ) {
+		$this->outside      = $outside;
 		$this->updates      = $updates;
 		$this->report       = $report;
 		$this->usage        = $usage;
@@ -142,6 +152,13 @@ final class SiteHealth implements Service {
 			return $result;
 		}
 
+		$outside = $this->outside ? count( $this->outside->problem_ids() ) : 0;
+		if ( $outside ) {
+			/* translators: %s: number of posts. */
+			$line                   = sprintf( _n( '%s post written outside the editor has a problem.', '%s posts written outside the editor have a problem.', $outside, 'block-doctor' ), number_format_i18n( $outside ) );
+			$result['description'] .= '<p>' . esc_html( $line ) . '</p>';
+		}
+
 		$coverage = $this->coverage( $summary );
 		$broken   = (int) $summary['broken_posts'];
 		if ( ! $broken ) {
@@ -159,7 +176,7 @@ final class SiteHealth implements Service {
 		$result['badge']['color'] = 'orange';
 		/* translators: %s: number of posts. */
 		$result['label']       = sprintf( _n( '%s post has invalid or broken blocks', '%s posts have invalid or broken blocks', $broken, 'block-doctor' ), number_format_i18n( $broken ) );
-		$result['description'] = '<p>' . esc_html__( 'Visitors may see missing or broken content, and editors see "This block contains unexpected or invalid content" in these posts. Block Doctor can fix most of them in bulk, with a preview first and Undo after.', 'block-doctor' ) . '</p>';
+		$result['description'] = ( $outside ? '<p>' . esc_html( $line ) . '</p>' : '' ) . '<p>' . esc_html__( 'Visitors may see missing or broken content, and editors see "This block contains unexpected or invalid content" in these posts. Block Doctor can fix most of them in bulk, with a preview first and Undo after.', 'block-doctor' ) . '</p>';
 		if ( $summary['last_scan'] ) {
 			$result['description'] .= '<p>' . esc_html__( 'Last scan:', 'block-doctor' ) . ' ' . AxleUi::relative_time( (int) $summary['last_scan'] ) . '</p>';
 		}

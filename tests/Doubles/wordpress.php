@@ -156,6 +156,10 @@ if ( ! class_exists( 'WP_CLI' ) ) {
 
 		public static function add_command() {
 		}
+
+		public static function halt( $code ) {
+			throw new \RuntimeException( 'halt ' . (int) $code );
+		}
 	}
 }
 

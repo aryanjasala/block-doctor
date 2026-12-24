@@ -769,6 +769,42 @@
 	}
 
 	/**
+	 * Posts written outside the editor: how many, how many have a problem, and the browser check of the new ones.
+	 *
+	 * @param {Object}   props        Props.
+	 * @param {Object}   props.card   total, problems, headline, result, dropped.
+	 * @param {Object}   props.check  done and total while the browser check runs, or null.
+	 * @param {string}   props.error  Why the browser check stopped, or ''.
+	 * @param {Function} props.onShow Shows the posts with a problem.
+	 */
+	function OutsideCard( { card, check, error, onShow } ) {
+		if ( ! card || ! card.total ) {
+			return null;
+		}
+		return el(
+			'div',
+			{ className: 'axle-card bdr-panel bdr-outside', 'aria-busy': check ? 'true' : 'false' },
+			el( 'h2', { className: 'axle-card__title' }, __( 'Written outside the editor', 'block-doctor' ) ),
+			el( 'p', { className: 'bdr-outside-headline' }, card.headline, ' ', card.result ),
+			check
+				? el( Progress, {
+						done: check.done,
+						total: check.total,
+						label: sprintf(
+							/* translators: 1: posts checked, 2: posts to check. */
+							__( 'Checking them in this browser: %1$s of %2$s', 'block-doctor' ),
+							check.done,
+							check.total
+						),
+				  } )
+				: null,
+			error ? el( 'p', { className: 'bdr-outside-error', role: 'alert' }, error ) : null,
+			card.dropped ? el( 'p', { className: 'description' }, card.dropped ) : null,
+			card.problems ? el( 'div', { className: 'bdr-actions' }, el( Button, { variant: 'secondary', className: 'bdr-outside-show', onClick: onShow }, __( 'Show them', 'block-doctor' ) ) ) : null
+		);
+	}
+
+	/**
 	 * The "Get started" card: three steps, each marked done from real data, dismissible for this user.
 	 *
 	 * @param {Object}   props           Props.
@@ -982,7 +1018,7 @@
 		);
 	}
 
-	function Report( { summary, version, onFix, setNotice, reload } ) {
+	function Report( { summary, version, onFix, setNotice, reload, outside, show } ) {
 		const [ tab, setTab ] = useState( '' );
 		const [ page, setPage ] = useState( 1 );
 		const [ report, setReport ] = useState( null );
@@ -993,6 +1029,18 @@
 		const [ clearing, setClearing ] = useState( false );
 		const clearButton = useRef( null );
 		const [ kinds, setKinds ] = useState( { invalid: true, deprecated: true, classic: false, missing: 'keep' } );
+
+		// "Show them" on the card for posts written outside the editor.
+		useEffect( () => {
+			if ( show ) {
+				setTab( 'outside' );
+				setPage( 1 );
+				const panel = document.querySelector( '.bdr-report' );
+				if ( panel ) {
+					panel.scrollIntoView();
+				}
+			}
+		}, [ show ] );
 
 		// A scan, fix or undo changes what is listed, so start the selection again.
 		useEffect( () => setSelected( [] ), [ version ] );
@@ -1018,6 +1066,13 @@
 
 		const counts = summary.counts || {};
 		const tabs = data.kinds.filter( ( kind ) => counts[ kind.key ] && counts[ kind.key ].posts );
+		const views = [ { key: '', label: __( 'All', 'block-doctor' ) } ].concat( tabs, outside && outside.problems ? [ { key: 'outside', label: __( 'Written outside the editor', 'block-doctor' ) } ] : [] );
+		const viewCount = ( key ) => {
+			if ( key === 'outside' ) {
+				return outside.problems;
+			}
+			return key ? counts[ key ].posts : summary.posts;
+		};
 		const tabCounts = tab && counts[ tab ] ? counts[ tab ] : null;
 		const items = report ? report.items : [];
 		const pageIds = items.map( ( item ) => item.id );
@@ -1076,7 +1131,8 @@
 			body = el(
 				Fragment,
 				null,
-				tab
+				tab === 'outside' ? el( 'p', { className: 'description bdr-kind-description' }, __( 'Posts written outside the editor that have a problem.', 'block-doctor' ) ) : null,
+				tab && tab !== 'outside'
 					? el(
 							'p',
 							{ className: 'description bdr-kind-description' },
@@ -1180,6 +1236,7 @@
 										el( 'a', { href: item.edit_link, className: 'row-title' }, item.title || sprintf( /* translators: %d: post ID. */ __( 'Post #%d', 'block-doctor' ), item.id ) ),
 										el( 'div', { className: 'bdr-meta' }, item.type_label, ' · ', item.status_label || item.status ),
 										el( 'div', { className: 'bdr-meta' }, __( 'Scanned', 'block-doctor' ), ' ', relativeTime( item.scanned ) ),
+										item.written ? el( 'div', { className: 'bdr-meta bdr-written' }, item.written ) : null,
 										item.stale ? el( 'div', { className: 'bdr-stale' }, __( 'Changed since the scan', 'block-doctor' ) ) : null
 									),
 									el( 'td', null, el( IssueList, { issues: item.issues } ) )
@@ -1216,7 +1273,7 @@
 			el(
 				'ul',
 				{ className: 'subsubsub bdr-tabs', 'aria-label': __( 'Show the posts with one kind of issue', 'block-doctor' ) },
-				[ { key: '', label: __( 'All', 'block-doctor' ) } ].concat( tabs ).map( ( kind, index, all ) =>
+				views.map( ( kind, index, all ) =>
 					el(
 						'li',
 						{ key: kind.key },
@@ -1237,7 +1294,7 @@
 							kind.label,
 							' ',
 							// Every view counts posts, like the table below it.
-							el( 'span', { className: 'count bdr-count' }, '(' + ( kind.key ? counts[ kind.key ].posts : summary.posts ) + ')' )
+							el( 'span', { className: 'count bdr-count' }, '(' + viewCount( kind.key ) + ')' )
 						),
 						index < all.length - 1 ? ' |' : null
 					)
@@ -2098,6 +2155,42 @@
 		const [ batchError, setBatchError ] = useState( '' );
 		const [ undoing, setUndoing ] = useState( 0 );
 
+		const [ outside, setOutside ] = useState( data.outside );
+		const [ outsideCheck, setOutsideCheck ] = useState( null );
+		const [ outsideError, setOutsideError ] = useState( '' );
+		const [ showOutside, setShowOutside ] = useState( 0 );
+
+		// Posts written outside the editor are checked first, ten at a time, with the editor's own validation.
+		useEffect( () => {
+			const waiting = ( data.outside && data.outside.waiting ) || [];
+			if ( ! waiting.length ) {
+				return;
+			}
+			( async () => {
+				const blocks = wp.blocks.getBlockTypes().map( ( type ) => type.name );
+				setOutsideCheck( { done: 0, total: waiting.length } );
+				try {
+					for ( let from = 0; from < waiting.length; from += 10 ) {
+						const ids = waiting.slice( from, from + 10 );
+						const page = await request( 'GET', addQueryArgs( '/posts', { include: ids, per_page: ids.length } ) );
+						const results = page.posts.map( ( post ) =>
+							wp.hooks.applyFilters( 'blockDoctor.shouldScanPost', true, post ) ? { id: post.id, hash: post.hash, issues: core.scanPost( post.content, wp.blocks, scanOptions() ) } : { id: post.id, skip: true }
+						);
+						// Posts no longer scanned do not come back: they are done too.
+						ids.filter( ( id ) => ! page.posts.some( ( post ) => post.id === id ) ).forEach( ( id ) => results.push( { id, skip: true } ) );
+						const response = await request( 'POST', '/outside/results', { blocks, results } );
+						setOutside( response.outside );
+						setSummary( response.summary );
+						setOutsideCheck( { done: Math.min( from + 10, waiting.length ), total: waiting.length } );
+					}
+				} catch ( error ) {
+					setOutsideError( errorMessage( error ) + ' ' + __( 'Reload the page to carry on.', 'block-doctor' ) );
+				}
+				setOutsideCheck( null );
+				setVersion( ( n ) => n + 1 );
+			} )();
+		}, [] ); // eslint-disable-line react-hooks/exhaustive-deps
+
 		/** Shows a notice and announces it. */
 		const setNotice = ( next ) => {
 			setNoticeState( next );
@@ -2123,6 +2216,7 @@
 		const reload = async () => {
 			try {
 				setSummary( await request( 'GET', '/scan' ) );
+				setOutside( await request( 'GET', '/outside' ) );
 			} catch ( error ) {
 				setNotice( { status: 'error', text: errorMessage( error ) } );
 			}
@@ -2201,12 +2295,15 @@
 			null,
 			notices,
 			el( GetStarted, { summary, batches, usage: data.usage } ),
+			el( OutsideCard, { card: outside, check: outsideCheck, error: outsideError, onShow: () => setShowOutside( ( n ) => n + 1 ) } ),
 			el( ScanPanel, { summary, setSummary, setNotice, onFinished: finished } ),
 			el( Report, {
 				summary,
 				version,
 				setNotice,
 				reload,
+				outside,
+				show: showOutside,
 				onFix: ( ids, kinds ) => setPreview( { ids, kinds } ),
 			} ),
 			el( Batches, { batches, error: batchError, undoing, onUndo: undo, onRetry: loadBatches } ),

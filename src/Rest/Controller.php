@@ -15,6 +15,7 @@ use AryanX\Axle\BlockDoctor\Deactivation;
 use AryanX\Axle\BlockDoctor\Fixer;
 use AryanX\Axle\BlockDoctor\Issues;
 use AryanX\Axle\BlockDoctor\Keeper;
+use AryanX\Axle\BlockDoctor\Outside;
 use AryanX\Axle\BlockDoctor\Posts;
 use AryanX\Axle\BlockDoctor\Preview;
 use AryanX\Axle\BlockDoctor\Providers;
@@ -127,6 +128,13 @@ final class Controller implements Service {
 	private ?Converter $converter;
 
 	/**
+	 * Posts written outside the editor.
+	 *
+	 * @var Outside|null
+	 */
+	private ?Outside $outside;
+
+	/**
 	 * Sets up the routes.
 	 *
 	 * @param Config       $config  Defaults and limits.
@@ -142,8 +150,10 @@ final class Controller implements Service {
 	 * @param Keeper       $keeper       Keeps what a plugin's dynamic blocks show.
 	 * @param Preview      $preview      Previews a plugin removal.
 	 * @param Converter    $converter    Converts one block type to another.
+	 * @param Outside|null $outside      Posts written outside the editor.
 	 */
-	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper, ?Preview $preview = null, ?Converter $converter = null ) {
+	public function __construct( Config $config, Posts $posts, Issues $issues, Scanner $scanner, Batches $batches, Fixer $fixer, Report $report, Usage $usage, Providers $providers, Deactivation $deactivation, Keeper $keeper, ?Preview $preview = null, ?Converter $converter = null, ?Outside $outside = null ) {
+		$this->outside      = $outside;
 		$this->config       = $config;
 		$this->posts        = $posts;
 		$this->issues       = $issues;
@@ -384,6 +394,40 @@ final class Controller implements Service {
 				),
 			)
 		);
+
+		if ( $this->outside ) {
+			register_rest_route(
+				self::NAMESPACE,
+				'/outside',
+				array(
+					'methods'             => \WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_outside' ),
+					'permission_callback' => $allowed,
+				)
+			);
+			register_rest_route(
+				self::NAMESPACE,
+				'/outside/results',
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'post_outside_results' ),
+					'permission_callback' => $allowed,
+					'args'                => array(
+						'blocks'  => array(
+							'type'    => 'array',
+							'items'   => array( 'type' => 'string' ),
+							'default' => array(),
+						),
+						'results' => array(
+							'type'     => 'array',
+							'items'    => array( 'type' => 'object' ),
+							'maxItems' => 100,
+							'default'  => array(),
+						),
+					),
+				)
+			);
+		}
 
 		$this->usage_routes( $allowed );
 		$this->keep_routes( $allowed );
@@ -740,6 +784,36 @@ final class Controller implements Service {
 	}
 
 	/**
+	 * GET /outside: the card for posts written outside the editor.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function get_outside() {
+		return rest_ensure_response( $this->outside->card() );
+	}
+
+	/**
+	 * POST /outside/results: browser results for posts written outside the editor. The progress of the site scan stays.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response
+	 */
+	public function post_outside_results( $request ) {
+		$blocks = (array) $request->get_param( 'blocks' );
+		if ( $blocks ) {
+			$this->scanner->remember_blocks( $blocks );
+		}
+		$this->outside->browser_results( (array) $request->get_param( 'results' ) );
+
+		return rest_ensure_response(
+			array(
+				'outside' => $this->outside->card(),
+				'summary' => $this->report->summary(),
+			)
+		);
+	}
+
+	/**
 	 * DELETE /results: forget every result and both scans' progress. Fix batches stay, so they can still be undone.
 	 *
 	 * @return \WP_REST_Response
@@ -790,10 +864,19 @@ final class Controller implements Service {
 		}
 
 		$found = $this->issues->find( $args );
+		$items = $this->issues->rows( $found['ids'], $args['kind'] );
+		if ( $this->outside ) {
+			$queued = $this->outside->entries();
+			foreach ( $items as $key => $item ) {
+				if ( isset( $queued[ $item['id'] ] ) ) {
+					$items[ $key ]['written'] = Outside::written( $queued[ $item['id'] ] );
+				}
+			}
+		}
 
 		return rest_ensure_response(
 			array(
-				'items'   => $this->issues->rows( $found['ids'], $args['kind'] ),
+				'items'   => $items,
 				'total'   => $found['total'],
 				'pages'   => (int) ceil( $found['total'] / max( 1, $args['per_page'] ) ),
 				'summary' => $this->report->summary(),

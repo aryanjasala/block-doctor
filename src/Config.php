@@ -455,6 +455,18 @@ final class Config {
 				'fix'         => 'browser',
 				'broken'      => false,
 			),
+			'broken-comment' => array(
+				'label'       => __( 'Broken block comment', 'block-doctor' ),
+				'description' => __( 'A block comment is unclosed, crossed or misspelled, so WordPress does not read the blocks as written. Edit the HTML of the post to repair it.', 'block-doctor' ),
+				'fix'         => '',
+				'broken'      => true,
+			),
+			'bad-attributes' => array(
+				'label'       => __( 'Unreadable settings', 'block-doctor' ),
+				'description' => __( 'The settings in a block comment are not valid JSON, so WordPress drops them all.', 'block-doctor' ),
+				'fix'         => '',
+				'broken'      => true,
+			),
 			'empty'          => array(
 				'label'       => __( 'Emptied', 'block-doctor' ),
 				'description' => __( 'The post is empty now, but an earlier revision had blocks.', 'block-doctor' ),
@@ -518,5 +530,33 @@ final class Config {
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * How many posts written outside the editor are remembered.
+	 *
+	 * @return int 1 to 5000, default 1000.
+	 */
+	public function outside_queue_limit(): int {
+		/**
+		 * Filters how many posts written outside the editor are remembered. The oldest are dropped first.
+		 *
+		 * @param int $limit Default 1000. Clamped to 1 to 5000.
+		 */
+		return max( 1, min( 5000, (int) apply_filters( 'block_doctor_outside_queue_limit', 1000 ) ) );
+	}
+
+	/**
+	 * How many days a post written outside the editor is remembered.
+	 *
+	 * @return int 1 to 365, default 30.
+	 */
+	public function outside_keep_days(): int {
+		/**
+		 * Filters how many days a post written outside the editor is remembered.
+		 *
+		 * @param int $days Default 30. Clamped to 1 to 365.
+		 */
+		return max( 1, min( 365, (int) apply_filters( 'block_doctor_outside_keep_days', 30 ) ) );
 	}
 }

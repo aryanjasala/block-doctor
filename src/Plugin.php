@@ -126,6 +126,13 @@ final class Plugin {
 	private Updates $updates;
 
 	/**
+	 * Posts written outside the editor.
+	 *
+	 * @var Outside
+	 */
+	private Outside $outside;
+
+	/**
 	 * Starts the plugin. Runs on `plugins_loaded`.
 	 */
 	public static function boot(): void {
@@ -151,6 +158,7 @@ final class Plugin {
 		wp_clear_scheduled_hook( Scanner::CRON );
 		wp_clear_scheduled_hook( Usage::CRON );
 		wp_clear_scheduled_hook( Updates::CRON );
+		wp_clear_scheduled_hook( Outside::CRON );
 	}
 
 	/**
@@ -160,7 +168,9 @@ final class Plugin {
 		$this->config  = new Config();
 		$this->posts   = new Posts( $this->config );
 		$this->issues  = new Issues( $this->config );
-		$this->scanner = new Scanner( $this->config, $this->posts, $this->issues, new Checks( $this->config ) );
+		$checks        = new Checks( $this->config );
+		$this->scanner = new Scanner( $this->config, $this->posts, $this->issues, $checks );
+		$this->outside = new Outside( $this->config, $this->posts, $this->issues, $this->scanner, $checks );
 		$this->batches = new Batches( $this->config );
 		$this->fixer   = new Fixer( $this->posts, $this->issues, $this->batches, $this->scanner );
 		$this->report  = new Report( $this->config, $this->issues, $this->scanner );
@@ -292,20 +302,30 @@ final class Plugin {
 	}
 
 	/**
+	 * Posts written outside the editor.
+	 *
+	 * @return Outside
+	 */
+	public function outside(): Outside {
+		return $this->outside;
+	}
+
+	/**
 	 * Registers the services.
 	 */
 	private function register(): void {
 		$services = array(
 			$this->issues,
 			$this->scanner,
+			$this->outside,
 			$this->usage,
 			$this->deactivation,
 			$this->keeper,
 			$this->updates,
-			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper, $this->preview, $this->converter ),
-			new Page( $this->config, $this->report, $this->usage ),
+			new Controller( $this->config, $this->posts, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->deactivation, $this->keeper, $this->preview, $this->converter, $this->outside ),
+			new Page( $this->config, $this->report, $this->usage, $this->outside ),
 			new Dashboard( $this->config, $this->report ),
-			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper, $this->updates ),
+			new SiteHealth( $this->report, $this->usage, $this->deactivation, $this->keeper, $this->updates, $this->outside ),
 			new Abilities( $this->config, $this->issues, $this->report, $this->usage, $this->providers ),
 		);
 
@@ -314,7 +334,7 @@ final class Plugin {
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->preview, $this->converter, $this->updates ) );
+			\WP_CLI::add_command( 'block-doctor', new Command( $this->config, $this->issues, $this->scanner, $this->batches, $this->fixer, $this->report, $this->usage, $this->providers, $this->keeper, $this->preview, $this->converter, $this->updates, $this->outside ) );
 		}
 	}
 }

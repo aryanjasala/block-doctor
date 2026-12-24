@@ -3,7 +3,7 @@
 // plugin, and a clean slate between tests.
 const { wp, wpEval } = require( './utils' );
 
-const OPTIONS = [ 'block_doctor_index', 'block_doctor_scan', 'block_doctor_server_scan', 'block_doctor_batches', 'block_doctor_js_blocks', 'block_doctor_usage_scan', 'block_doctor_providers', 'block_doctor_js_sources', 'block_doctor_affected', 'block_doctor_keep', 'block_doctor_versions', 'block_doctor_updated' ];
+const OPTIONS = [ 'block_doctor_index', 'block_doctor_scan', 'block_doctor_server_scan', 'block_doctor_batches', 'block_doctor_js_blocks', 'block_doctor_usage_scan', 'block_doctor_providers', 'block_doctor_js_sources', 'block_doctor_affected', 'block_doctor_keep', 'block_doctor_versions', 'block_doctor_updated', 'block_doctor_outside_queue' ];
 
 // Markup that is broken the same way on WordPress 6.6, 6.9 and 7.x.
 const MARKUP = {
@@ -35,6 +35,9 @@ add_action( 'enqueue_block_editor_assets', function () {
 
 const b64 = ( text ) => Buffer.from( String( text ), 'utf8' ).toString( 'base64' );
 
+// The fixtures are written with WP-CLI. Without this they would all count as posts written outside the editor.
+const BY_HAND = "add_filter( 'block_doctor_outside_source', '__return_empty_string' );";
+
 /**
  * Creates a post with raw content, past kses, and returns its ID.
  *
@@ -43,12 +46,12 @@ const b64 = ( text ) => Buffer.from( String( text ), 'utf8' ).toString( 'base64'
  * @param {Object} fields  Other wp_insert_post() fields.
  * @return {number} Post ID.
  */
-function createPost( title, content, fields = {} ) {
+function createPost( title, content, { outside = false, ...fields } = {} ) {
 	const extra = Object.entries( fields )
 		.map( ( [ key, value ] ) => `'${ key }' => base64_decode( '${ b64( value ) }' ),` )
 		.join( ' ' );
 	return Number(
-		wpEval( `kses_remove_filters();
+		wpEval( `${ outside ? '' : BY_HAND } kses_remove_filters();
 			echo wp_insert_post( wp_slash( array( 'post_title' => base64_decode( '${ b64( title ) }' ), 'post_content' => base64_decode( '${ b64( content ) }' ), 'post_status' => 'publish', ${ extra } ) ) );` )
 	);
 }
@@ -160,7 +163,7 @@ add_action( 'delete_option_block_doctor_index', 'bdr_e2e_count_index_write' );
 `;
 
 // Every must-use file the tests write, so reset() can remove them.
-const MU_FILES = [ 'acme-notice.php', 'acme-shelf.php', 'acme-shelf/block.json', 'acme-shelf/index.js', 'acme-shelf/index.asset.php', 'bdr-index-counter.php', 'bd-secret-type.php' ];
+const MU_FILES = [ 'acme-notice.php', 'acme-shelf.php', 'acme-shelf/block.json', 'acme-shelf/index.js', 'acme-shelf/index.asset.php', 'bdr-index-counter.php', 'bd-secret-type.php', 'bdr-app-passwords.php' ];
 
 /**
  * Writes files into wp-content/mu-plugins.
@@ -261,6 +264,22 @@ function installNoticeBlock() {
 	installMuFiles( { 'acme-notice.php': MU_PLUGIN } );
 }
 
+/** Lets the test site hand out application passwords over plain HTTP. */
+function allowAppPasswords() {
+	installMuFiles( { 'bdr-app-passwords.php': "<?php add_filter( 'wp_is_application_passwords_available', '__return_true' );" } );
+}
+
+/** Forgets the posts noted as written outside the editor, for tests that write a fixture by hand. */
+const forgetOutside = () => wpEval( "delete_option( 'block_doctor_outside_queue' );" );
+
+/** Two posts written outside the editor, one with a comment that is never closed. */
+function seedOutside() {
+	return {
+		plain: createPost( 'Written by a script', MARKUP.classic, { outside: true } ),
+		unclosed: createPost( 'Cut off halfway', '<!-- wp:paragraph -->\n<p>The rest never arrived', { outside: true } ),
+	};
+}
+
 /** Installs the block.json block with an editor script, and the PHP-only block. */
 function installShelfBlocks() {
 	installMuFiles( SHELF );
@@ -306,6 +325,7 @@ function seed() {
 	ids.healthy = createPost( 'Healthy post', MARKUP.paragraph( 'Nothing wrong here.' ) );
 	ids.empty = Number(
 		wpEval( `kses_remove_filters();
+			${ BY_HAND }
 			$id = wp_insert_post( wp_slash( array( 'post_title' => 'Emptied post', 'post_status' => 'publish', 'post_content' => base64_decode( '${ b64( MARKUP.paragraph( 'This text was lost.' ) ) }' ) ) ) );
 			wp_save_post_revision( $id );
 			wp_update_post( array( 'ID' => $id, 'post_content' => '' ) );
@@ -314,4 +334,4 @@ function seed() {
 	return ids;
 }
 
-module.exports = { MARKUP, OPTIONS, EVENTS_MARKUP, installEvents, installAcme, removeAcme, buildUsage, markAffected, installSecretType, createPost, content, issues, option, revisions, installNoticeBlock, installShelfBlocks, installIndexCounter, indexWrites, reset, seed };
+module.exports = { MARKUP, OPTIONS, EVENTS_MARKUP, installEvents, installAcme, removeAcme, buildUsage, markAffected, installSecretType, createPost, content, issues, option, revisions, installNoticeBlock, installShelfBlocks, installIndexCounter, indexWrites, reset, seed, allowAppPasswords, forgetOutside, seedOutside };
