@@ -9,6 +9,7 @@ namespace AryanX\Axle\BlockDoctor\Admin;
 
 use AryanX\Axle\BlockDoctor\Config;
 use AryanX\Axle\BlockDoctor\Issues;
+use AryanX\Axle\BlockDoctor\Outside;
 use AryanX\Axle\BlockDoctor\Report;
 use AryanX\Axle\BlockDoctor\Service;
 use AryanX\Axle\BlockDoctor\Usage;
@@ -61,16 +62,25 @@ final class Page implements Service {
 	private Usage $usage;
 
 	/**
+	 * Posts written outside the editor.
+	 *
+	 * @var Outside|null
+	 */
+	private ?Outside $outside;
+
+	/**
 	 * Sets up the screen.
 	 *
-	 * @param Config $config Defaults and limits.
-	 * @param Report $report The report.
-	 * @param Usage  $usage  The block usage index.
+	 * @param Config       $config Defaults and limits.
+	 * @param Report       $report The report.
+	 * @param Usage        $usage   The block usage index.
+	 * @param Outside|null $outside Posts written outside the editor.
 	 */
-	public function __construct( Config $config, Report $report, Usage $usage ) {
-		$this->config = $config;
-		$this->report = $report;
-		$this->usage  = $usage;
+	public function __construct( Config $config, Report $report, Usage $usage, ?Outside $outside = null ) {
+		$this->outside = $outside;
+		$this->config  = $config;
+		$this->report  = $report;
+		$this->usage   = $usage;
 	}
 
 	/**
@@ -273,6 +283,7 @@ final class Page implements Service {
 			'batchSize'      => $this->config->batch_size(),
 			'undoDays'       => $this->config->undo_days(),
 			'kinds'          => $this->report->kinds(),
+			'outside'        => $this->outside && 'scan' === $this->current_tab() ? $this->outside->card() : null,
 			'summary'        => $this->report->summary(),
 			'strategy'       => $default,
 			'strategies'     => (object) $strategies,
